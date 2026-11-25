@@ -4,7 +4,10 @@
 #include "accel_mma8452.h"
 #include "piezo.h"
 #include "capacitance_sensor.h"
+#include "aruco_sensor.h"
 #include "debug_capture.h"
+
+ArucoSensor* g_arucoSensor = nullptr;
 
 namespace {
 constexpr uint8_t MAX_SENSORS = 8;
@@ -32,8 +35,10 @@ void registerSensors() {
   if (ENABLE_ACCEL) addSensor(new AccelMMA8452());
   if (ENABLE_PIEZO) addSensor(new PiezoSensor());
   if (ENABLE_CAPACITANCE) addSensor(new CapacitanceSensor());
-  // To add a sensor: write its module, add a flag to config.h, then:
-  // if (ENABLE_MYSENSOR) addSensor(new MySensor());
+  if (ENABLE_ARUCO) {
+    g_arucoSensor = new ArucoSensor();
+    addSensor(g_arucoSensor);
+  }
 }
 
 void printHelp() {
@@ -58,7 +63,8 @@ void runCommand(const String& cmd) {
   else if (cmd == "status")                    printStatus();
   else if (cmd == "help")                      printHelp();
   else if (cmd == "go" || cmd == "stop" ||
-           cmd == "abort")                     { /* only meaningful during a capture */ }
+           cmd == "abort" ||
+           cmd.startsWith("$DLT,"))            { /* only meaningful during a capture */ }
   else {
     Serial.print(F("unknown command: "));
     Serial.println(cmd);
@@ -81,6 +87,5 @@ void setup() {
 }
 
 void loop() {
-  // Idle: wait for commands. Sensors only sample during a capture.
   handleSerial();
 }

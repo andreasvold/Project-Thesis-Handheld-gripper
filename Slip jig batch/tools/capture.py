@@ -2,22 +2,15 @@
 """
 Interactive debug capture for the ESP32-C6.
 
-  python capture.py                 auto-detect the port
-  python capture.py COM9            Windows
-  python capture.py /dev/ttyACM0    Linux
-  python capture.py --status        print device status instead
-
-Flow:
-  1. The board arms and waits. Press Enter to START recording.
-  2. Recording runs. Press Enter to STOP early. If you don't, it stops by
-     itself when the buffers are full or the timeout is reached.
-  3. The board sends the data, and this script saves it to tools/captures/.
-
-Ctrl+C while armed cancels. Ctrl+C while recording stops and saves.
-Close the PlatformIO serial monitor first (only one program can open the port).
+  python capture.py                                 auto-detect the port
+  python capture.py COM9                            Windows
+  python capture.py /dev/ttyACM0                    Linux
+  python capture.py --aruco-tcp 127.0.0.1:5000      bridge phone TCP stream to ESP32
+  python capture.py --status                        print device status instead
 """
 import argparse
 import os
+import socket
 import sys
 import threading
 import time
@@ -45,7 +38,6 @@ def now_str():
 
 
 def enter_watcher():
-    """Return an Event that is set when Enter is pressed. Waits in a background thread."""
     event = threading.Event()
 
     def wait():
@@ -59,10 +51,41 @@ def enter_watcher():
     return event
 
 
+def start_aruco_bridge(tcp_addr, ser, is_recording_fn, stop_event):
+    """Forwards $DLT lines from the phone's TCP server to the ESP32 over USB serial."""
+    host, port_s = tcp_addr.rsplit(":", 1)
+    port = int(port_s)
+
+    def bridge_worker():
+        while not stop_event.is_set():
+            try:
+                with socket.create_connection((host, port), timeout=2.0) as sock:
+                    sock.settimeout(0.5)
+                    buf = b""
+                    while not stop_event.is_set():
+                        try:
+                            chunk = sock.recv(1024)
+                            if not chunk:
+                                break
+                            buf += chunk
+                            while b"\n" in buf:
+                                line, buf = buf.split(b"\n", 1)
+                                if is_recording_fn() and line.startswith(b"$DLT,"):
+                                    ser.write(line + b"\n")
+                        except socket.timeout:
+                            continue
+            except OSError:
+                time.sleep(0.5)
+
+    threading.Thread(target=bridge_worker, daemon=True).start()
+
+
 def main():
     ap = argparse.ArgumentParser(description="Interactive debug capture for the ESP32-C6.")
     ap.add_argument("port", nargs="?", help="serial port (default: auto-detect)")
     ap.add_argument("--baud", type=int, default=BAUD_RATE)
+    ap.add_argument("--aruco-tcp", metavar="HOST:PORT",
+                    help="optional TCP address of phone app (e.g. 127.0.0.1:5000) to bridge $DLT lines")
     ap.add_argument("--status", action="store_true", help="print device status instead")
     args = ap.parse_args()
 
@@ -79,16 +102,21 @@ def main():
     start_watch = None
     stop_watch = None
     end_marker = "#STATUS_END" if args.status else "#CAPTURE_END"
+    stop_bridge = threading.Event()
 
     with serial.Serial(port, args.baud, timeout=0.2) as ser:
-        time.sleep(1.5)        # some boards reset when the port opens
+        time.sleep(1.5)
         ser.reset_input_buffer()
+
+        if args.aruco_tcp and not args.status:
+            print(f"Bridging ArUco TCP stream from {args.aruco_tcp} ...")
+            start_aruco_bridge(args.aruco_tcp, ser, lambda: state == "recording", stop_bridge)
+
         ser.write(b"status\n" if args.status else b"capture\n")
 
         done = False
         while not done:
             try:
-                # Act on Enter presses, checked on every pass
                 if state == "armed" and start_watch.is_set():
                     ser.write(b"go\n")
                     state = "recording"
@@ -133,6 +161,8 @@ def main():
                     print("\n>>> Ctrl+C: aborting.")
                 else:
                     print("\n>>> Ctrl+C: waiting for the device to finish ...")
+
+    stop_bridge.set()
 
     if args.status:
         return

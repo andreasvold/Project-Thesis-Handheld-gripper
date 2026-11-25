@@ -41,7 +41,8 @@ class SensorCapture:
     @property
     def t(self):
         """Seconds since the start of the capture."""
-        return self.data[:, 0] / 1e6
+        divisor = 1e3 if self.columns[0] == "t_ms" else 1e6
+        return self.data[:, 0] / divisor
 
     @property
     def channels(self):
@@ -98,7 +99,7 @@ def parse_capture(path):
                         meta[key] = _parse_value(value)
                 columns, rows = None, []
 
-            elif line.startswith("#END ") and name is not None:
+            elif (line == "#END" or line.startswith("#END ")) and name is not None:
                 cap = _make_capture(name, meta, columns, rows)
                 if cap is not None:
                     sensors[name] = cap
@@ -168,19 +169,20 @@ def show_and_save(fig, kind, capture_path, name=None,
 # Statistics and plotting
 # ---------------------------------------------------------------------
 def print_stats(cap, raw):
-    t_us = cap.data[:, 0]
-    n = len(t_us)
+    timestamps = cap.data[:, 0]
+    time_unit = "ms" if cap.columns[0] == "t_ms" else "us"
+    n = len(timestamps)
     print(f"\n== {cap.name} ==")
     print(f"  samples                {n}   (device reported {cap.meta.get('samples', '?')})")
     print(f"  missed slots           {cap.meta.get('missed', '?')}   (loop too slow for the rate)")
     print(f"  overwritten by sensor  {cap.meta.get('overwritten', '?')}   (sensor outran our reads)")
     print(f"  nominal rate           {cap.meta.get('rate_hz', '?')} Hz")
-    if n >= 2 and t_us[-1] > t_us[0]:
-        duration = (t_us[-1] - t_us[0]) / 1e6
-        dt = np.diff(t_us)
+    if n >= 2 and timestamps[-1] > timestamps[0]:
+        duration = cap.t[-1] - cap.t[0]
+        dt = np.diff(timestamps)
         print(f"  duration               {duration:.3f} s")
         print(f"  measured rate          {(n - 1) / duration:.2f} Hz")
-        print(f"  interval [us]          min {dt.min():.0f}   mean {dt.mean():.1f}   "
+        print(f"  interval [{time_unit}]          min {dt.min():.0f}   mean {dt.mean():.1f}   "
               f"max {dt.max():.0f}   std {dt.std():.1f}")
 
     unit = "counts" if raw else cap.unit

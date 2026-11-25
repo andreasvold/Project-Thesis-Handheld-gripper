@@ -1,4 +1,7 @@
 #include "debug_capture.h"
+#include "aruco_sensor.h"
+
+extern ArucoSensor* g_arucoSensor;
 
 // ---------------------------------------------------------------------
 // Non-blocking line reader. Returns true once a complete, non-empty line
@@ -66,22 +69,38 @@ void runDebugCapture(Sensor* const* sensors, uint8_t count) {
   Serial.print(F("#RECORDING_START t_ms="));
   Serial.println(startMs);
 
-  // ---- 3. RECORD until all buffers are full, "stop", or timeout. ----
+  // ---- 3. RECORD until hardware buffers are full, "stop", or timeout. ----
   const char* reason = "full";
   uint32_t lastProgressMs = startMs;
   for (;;) {
-    bool allDone = true;
+    bool allHardwareDone = true;
+    bool hasHardwareSensor = false;
+
     for (uint8_t i = 0; i < count; i++) {
-      if (!sensors[i]->captureDone()) {
-        sensors[i]->update(micros());
-        allDone = false;
+      Sensor* s = sensors[i];
+      if (!s->captureDone()) {
+        s->update(micros());
+      }
+      // Don't block capture completion waiting for the 120 Hz async ArUco stream
+      // when faster hardware sensors (e.g. 3 kHz capacitance) are active.
+      if (s != g_arucoSensor) {
+        hasHardwareSensor = true;
+        if (!s->captureDone()) {
+          allHardwareDone = false;
+        }
       }
     }
-    if (allDone) break;
 
-    if (pollLine(line) && line == "stop") {
-      reason = "stop";
-      break;
+    if (hasHardwareSensor && allHardwareDone) break;
+    if (!hasHardwareSensor && g_arucoSensor && g_arucoSensor->captureDone()) break;
+
+    if (pollLine(line)) {
+      if (line == "stop") {
+        reason = "stop";
+        break;
+      } else if (g_arucoSensor && line.startsWith("$DLT,")) {
+        g_arucoSensor->ingestLine(line, micros());
+      }
     }
 
     const uint32_t nowMs = millis();
