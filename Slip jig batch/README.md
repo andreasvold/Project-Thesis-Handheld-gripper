@@ -21,8 +21,9 @@ src/
   debug_capture.cpp
 tools/
   capture.py         send "capture" to the board, save the dump to tools/captures/
-  plot_capture.py    parse a capture, plot all or selected sensors, print statistics
-  plot_analysis.py  generate FFT and spectrogram plots for one capture
+  plot_capture.py    parse a capture, plot it, and automatically generate FFT and spectrogram plots
+  plot_fft.py        generate an FFT plot for one capture
+  plot_spectogram.py generate a spectrogram plot for one capture
 ```
 
 ## Quick start
@@ -30,8 +31,7 @@ tools/
 1. Set options in `include/config.h` (sensors on/off, accelerometer ODR, piezo rate, `CAPTURE_SAMPLES`).
 2. Build and upload: `pio run -t upload`
 3. Close any serial monitor, then run `python tools/capture.py` (add the port if auto-detect fails).
-4. Plot: `python tools/plot_capture.py`
-5. Generate FFT and spectrogram plots: `python tools/plot_analysis.py tools/captures/<capture-file>.txt`
+4. Plot: `python tools/plot_capture.py` (saves the capture, FFT, and spectrogram plots automatically)
 
 Python dependencies: `pip install pyserial matplotlib numpy`
 
@@ -41,14 +41,14 @@ python tools/plot_capture.py --sensors piezo
 python tools/plot_capture.py --sensors accel --window 0 2
 python tools/plot_capture.py --raw --save accel_raw.png --no-show
 python tools/plot_capture.py --stats
-python tools/plot_analysis.py tools/captures/Mov_jengstang_sandpaperPiezoPLA.txt
+python tools/plot_fft_spectogram_sep.py tools/captures/Mov_jengstang_sandpaperPiezoPLA.txt
 python tools/capture.py --status
 ```
 
-`plot_analysis.py` saves both analyses automatically to `tools/plots/fft/` and
-`tools/plots/spectrogram/`, using the capture filename for each plot. If a plot
-with that name already exists, a numbered suffix is added rather than
-overwriting it.
+`plot_capture.py` saves the capture plot to `tools/plots/capture/`, the FFT plot
+to `tools/plots/fft/`, and the spectrogram plot to `tools/plots/spectrogram/`.
+Each uses the capture filename (without `.txt`). If a plot with that name
+already exists, a numbered suffix is added rather than overwriting it.
 
 ## Serial commands (for a terminal monitor)
 

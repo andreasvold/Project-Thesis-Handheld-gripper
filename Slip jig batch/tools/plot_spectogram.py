@@ -111,7 +111,8 @@ def main():
 
         fmax = args.fmax or fs / 2
         ax.set_ylim(0, fmax)
-        ax.set_title(f"{label} spectrogram   (slice {1000 * nfft / fs:.0f} ms, "
+        ax.set_title(f"{label} spectrogram   (sample rate {fs:.1f} Hz, "
+                     f"slice {1000 * nfft / fs:.0f} ms, "
                      f"resolution {fs / nfft:.1f} Hz)")
         # Keep the time label in one shared place below all panels. Repeating
         # it on every axis makes it collide with the next panel's title.

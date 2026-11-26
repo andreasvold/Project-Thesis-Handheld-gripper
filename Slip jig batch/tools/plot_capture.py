@@ -9,16 +9,16 @@ Plot a capture saved by capture.py (or a raw dump copied from a terminal).
   python plot_capture.py --stats                  timing and value statistics, no plot
   python plot_capture.py captures/capture_x.txt --save out.png --no-show
   python plot_capture.py --name mytest            save as tools/plots/capture/mytest.png
-  python plot_capture.py --no-save                do not save the plot automatically
+  python plot_capture.py --no-save                do not save plots automatically
 
-After the plot window is closed, the figure is saved automatically to
-tools/plots/capture/, using the capture file's name (capture_x.png for
-capture_x.txt). Use --name to choose another name, or --no-save to turn
-saving off.
+The capture, FFT, and spectrogram figures are saved automatically to their
+respective folders under tools/plots/, using the capture file's name.
+Use --name to choose another name, or --no-save to turn automatic saving off.
 """
 import argparse
 import glob
 import os
+import subprocess
 import sys
 
 import matplotlib.pyplot as plt
@@ -58,6 +58,19 @@ class SensorCapture:
         if raw:
             return v
         return v * float(self.meta.get("scale", 1.0))
+
+
+def sampling_rate_label(cap):
+    """Return the nominal rate, or estimate it from timestamps when absent."""
+    rate = cap.meta.get("rate_hz")
+    if rate is not None:
+        return f"nominal {rate} Hz"
+
+    t = cap.t
+    if len(t) >= 2 and t[-1] > t[0]:
+        rate = (len(t) - 1) / (t[-1] - t[0])
+        return f"measured {rate:.1f} Hz"
+    return "rate unavailable"
 
 
 def _parse_value(text):
@@ -101,6 +114,15 @@ def parse_capture(path):
 
             elif (line == "#END" or line.startswith("#END ")) and name is not None:
                 cap = _make_capture(name, meta, columns, rows)
+                if cap is not None and name == "aruco":
+                    if "dx" in cap.columns[1:]:
+                        dx_index = cap.columns.index("dx")
+                        cap.columns = [cap.columns[0], "dx"]
+                        cap.data = cap.data[:, [0, dx_index]]
+                    else:
+                        print("warning: ArUco sensor has no dx column; skipping it",
+                              file=sys.stderr)
+                        cap = None
                 if cap is not None:
                     sensors[name] = cap
                 name = None
@@ -207,8 +229,8 @@ def plot_captures(caps, capture_path, window=None, raw=False,
         for i, ch in enumerate(cap.channels):
             ax.plot(t[mask], y[mask, i], lw=0.9, label=ch)
 
-        rate = cap.meta.get("rate_hz", "?")
-        ax.set_title(f"{cap.name}  (nominal {rate} Hz, {len(t)} samples)")
+        rate = sampling_rate_label(cap)
+        ax.set_title(f"{cap.name}  ({rate}, {len(t)} samples)")
         ax.set_xlabel("time since capture start (s)")
         ax.set_ylabel("counts" if raw else cap.unit)
         ax.grid(True, linestyle="--", alpha=0.5)
@@ -217,6 +239,30 @@ def plot_captures(caps, capture_path, window=None, raw=False,
     fig.tight_layout()
     show_and_save(fig, "capture", capture_path, name=name,
                   show=show, auto_save=auto_save, save_path=save_path)
+
+
+def generate_analysis_plots(capture_path, sensors=None, window=None,
+                            raw=False, name=None):
+    """Generate FFT and spectrogram plots using the same capture selection."""
+    common_args = [capture_path, "--no-show"]
+    if sensors:
+        common_args.extend(["--sensors", *sensors])
+    if window:
+        common_args.extend(["--window", *(str(value) for value in window)])
+    if raw:
+        common_args.append("--raw")
+    if name:
+        common_args.extend(["--name", name])
+
+    for label, script in (("FFT", "plot_fft.py"),
+                          ("spectrogram", "plot_spectogram.py")):
+        print(f"\nGenerating {label} plot...", flush=True)
+        result = subprocess.run(
+            [sys.executable, os.path.join(HERE, script), *common_args],
+            check=False,
+        )
+        if result.returncode:
+            sys.exit(result.returncode)
 
 
 def main():
@@ -231,7 +277,7 @@ def main():
     ap.add_argument("--save", metavar="FILE.png", help="also save the figure to this file")
     ap.add_argument("--no-show", action="store_true", help="do not open a plot window")
     ap.add_argument("--no-save", action="store_true",
-                    help="do not save the plot to tools/plots/capture/")
+                    help="do not automatically save any plots")
     ap.add_argument("--name", metavar="NAME",
                     help="name for the saved plot, without .png (default: capture file name)")
     args = ap.parse_args()
@@ -258,6 +304,11 @@ def main():
     plot_captures(caps, path, window=args.window, raw=args.raw,
                   save_path=args.save, show=not args.no_show,
                   auto_save=not args.no_save, name=args.name)
+    if not args.no_save:
+        generate_analysis_plots(
+            path, sensors=args.sensors, window=args.window,
+            raw=args.raw, name=args.name,
+        )
 
 
 if __name__ == "__main__":

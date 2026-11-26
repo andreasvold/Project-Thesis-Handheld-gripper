@@ -30,7 +30,9 @@ import matplotlib.mlab as mlab
 import matplotlib.pyplot as plt
 import numpy as np
 
-from plot_capture import CAPTURE_DIR, parse_capture, show_and_save
+from plot_capture import (
+    CAPTURE_DIR, parse_capture, sampling_rate_label, show_and_save,
+)
 
 MODE_MENU = {"1": "capture", "2": "fft", "3": "spectrogram"}
 
@@ -151,6 +153,7 @@ def draw_fft(ax, cap, channels, window, raw, fmax, db):
     ax.set_xlim(0, fmax or fs / 2)
     ax.set_xlabel("frequency (Hz)")
     ax.legend(loc="upper right", ncol=min(3, len(channels)), fontsize=8)
+    return fs
 
 
 def draw_spectrogram(ax, cap, channel, window, raw, fmax, seg_ms):
@@ -173,7 +176,7 @@ def draw_spectrogram(ax, cap, channel, window, raw, fmax, seg_ms):
         window=mlab.window_hanning, cmap="viridis")
     ax.set_ylim(0, fmax or fs / 2)
     ax.set_xlabel("time (s)")
-    return im
+    return im, fs
 
 
 # ---------------------------------------------------------------------
@@ -262,14 +265,16 @@ def main():
             if mode == "capture":
                 channels = list(range(len(cap.channels)))
                 draw_capture(ax, cap, channels, args.window, args.raw)
-                rate = cap.meta.get("rate_hz", "?")
-                ax.set_title(f"{head}  (nominal {rate} Hz, {len(cap.t)} samples)")
+                rate = sampling_rate_label(cap)
+                ax.set_title(f"{head}  ({rate}, {len(cap.t)} samples)")
                 ax.set_ylabel(unit)
 
             elif mode == "fft":
                 channels = list(range(len(cap.channels)))
-                draw_fft(ax, cap, channels, args.window, args.raw, args.fmax, args.db)
-                ax.set_title(f"{head}  (spectrum)")
+                rate = draw_fft(ax, cap, channels, args.window, args.raw,
+                                args.fmax, args.db)
+                rate_text = f"sample rate {rate:.1f} Hz, " if rate else ""
+                ax.set_title(f"{head}  ({rate_text}spectrum)")
                 ax.set_ylabel(f"amplitude ({'dB' if args.db else unit})")
 
             else:  # spectrogram
@@ -277,11 +282,16 @@ def main():
                     placeholder(ax, name)
                     ax.set_title(head)
                     continue
-                im = draw_spectrogram(ax, cap, channel, args.window, args.raw,
-                                      args.fmax, args.seg_ms)
-                if im is not None:
+                result = draw_spectrogram(ax, cap, channel, args.window, args.raw,
+                                          args.fmax, args.seg_ms)
+                if result is not None:
+                    im, rate = result
                     ims.append(im)
-                ax.set_title(f"{head}  {cap.channels[channel]}  (slice {args.seg_ms:g} ms)")
+                    rate_text = f"sample rate {rate:.1f} Hz, "
+                else:
+                    rate_text = ""
+                ax.set_title(f"{head}  {cap.channels[channel]}  "
+                             f"({rate_text}slice {args.seg_ms:g} ms)")
                 ax.set_ylabel("frequency (Hz)")
 
             ax.grid(True, linestyle="--", alpha=0.5)
