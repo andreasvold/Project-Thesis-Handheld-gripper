@@ -20,8 +20,8 @@ constexpr uint32_t PROGRESS_PERIOD_MS = 1000;
 //  false = the sensor is not created: no bus traffic, no RAM reserved.
 // =====================================================================
 constexpr bool ENABLE_ACCEL = false;
-constexpr bool ENABLE_PIEZO = false;
-constexpr bool ENABLE_PIEZODISK = true;
+constexpr bool ENABLE_PIEZO = true;
+constexpr bool ENABLE_PIEZODISK = false;
 constexpr bool ENABLE_CAPACITANCE = false;
 constexpr bool ENABLE_ARUCO = true;
 
@@ -54,7 +54,7 @@ constexpr uint8_t  ACCEL_I2C_ADDR = 0x1D;    // 0x1C if SA0 is grounded
 enum class AccelOdr : uint8_t {
   Hz800 = 0, Hz400, Hz200, Hz100, Hz50, Hz12_5, Hz6_25, Hz1_56
 };
-constexpr AccelOdr ACCEL_ODR = AccelOdr::Hz400;
+constexpr AccelOdr ACCEL_ODR = AccelOdr::Hz800;
 
 enum class AccelRange : uint8_t { G2 = 0, G4 = 1, G8 = 2 };
 constexpr AccelRange ACCEL_RANGE = AccelRange::G2;
