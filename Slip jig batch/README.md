@@ -11,12 +11,14 @@ include/
   sensor.h           Sensor interface, CaptureBuffer, SensorT<CH> base class
   accel_mma8452.h    accelerometer driver (MMA8452Q / MMA8451Q)
   piezo.h            piezo ADC driver
+  piezodisk.h        piezodisk receiver ADC driver
   capacitance_sensor.h charge-amplifier capacitance sensor
   debug_capture.h    capture + dump routine
 src/
   main.cpp           sensor registry, serial command handling
   accel_mma8452.cpp
   piezo.cpp
+  piezodisk.cpp
   capacitance_sensor.cpp
   debug_capture.cpp
 tools/

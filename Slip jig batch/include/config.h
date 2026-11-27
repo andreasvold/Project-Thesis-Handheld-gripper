@@ -20,7 +20,8 @@ constexpr uint32_t PROGRESS_PERIOD_MS = 1000;
 //  false = the sensor is not created: no bus traffic, no RAM reserved.
 // =====================================================================
 constexpr bool ENABLE_ACCEL = false;
-constexpr bool ENABLE_PIEZO = true;
+constexpr bool ENABLE_PIEZO = false;
+constexpr bool ENABLE_PIEZODISK = true;
 constexpr bool ENABLE_CAPACITANCE = false;
 constexpr bool ENABLE_ARUCO = true;
 
@@ -30,6 +31,7 @@ constexpr bool ENABLE_ARUCO = true;
 constexpr uint8_t PIN_SDA   = 4;
 constexpr uint8_t PIN_SCL   = 5;
 constexpr uint8_t PIEZO_PIN = 1;              // ADC1 channel (C6: GPIO0-GPIO6)
+constexpr uint8_t PIEZODISK_PIN = PIEZO_PIN;  // Receiver ADC input (same pin as piezo by default)
 constexpr uint8_t CAPACITANCE_RESET_PIN = 7;
 constexpr uint8_t CAPACITANCE_CS_PIN = 10;
 constexpr uint8_t CAPACITANCE_CREF_PIN = 11;
@@ -65,6 +67,13 @@ constexpr bool ACCEL_HIGH_PASS = true;
 constexpr uint32_t PIEZO_SAMPLE_RATE_HZ = 2000;
 constexpr uint8_t  PIEZO_ADC_BITS       = 12;
 constexpr float    PIEZO_VREF_V         = 3.3f;
+
+// =====================================================================
+//  PIEZODISK RECEIVER (ADC)
+// =====================================================================
+constexpr uint32_t PIEZODISK_SAMPLE_RATE_HZ = 2000;
+constexpr uint8_t  PIEZODISK_ADC_BITS       = 12;
+constexpr float    PIEZODISK_VREF_V         = 3.3f;
 
 // =====================================================================
 //  CAPACITANCE SENSOR (CHARGE AMPLIFIER)
