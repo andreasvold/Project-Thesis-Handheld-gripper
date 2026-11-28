@@ -29,6 +29,20 @@ timestamp interval, reported camera latency, signed velocity, threshold, and
 label. A frame without a positive interval to its immediately preceding frame
 is labeled `unknown`, since its velocity cannot be computed reliably.
 
+The firmware timestamps incoming ArUco readings on the ESP32, subtracts the
+reported `lat_ms`, then subtracts the ArUco capture-start time to produce
+`t_ms`. Sensor timestamps are recorded as microseconds since capture start.
+Consequently, the GT `time_ms` and sensor timestamps are already on the same
+nominal capture-relative time axis; `label_sensor_windows.py` converts sensor
+timestamps to milliseconds and compares them directly. It does not apply the
+latency correction a second time.
+
+This alignment is approximate: camera timestamps have millisecond resolution,
+the ArUco and sensor time origins are established separately during arming, and
+any error or unaccounted transport delay in the reported latency remains. If
+the latency-corrected camera time precedes the capture origin, firmware clamps
+it to zero, so multiple initial GT rows can have `t_ms=0`.
+
 Camera-frame delivery latency and irregular frame intervals can make the
 velocity noisy: dividing position change by a very short interval amplifies
 position noise. The script does not smooth the measurements; the interval and
@@ -85,8 +99,11 @@ to make the labeling auditable.
 
 The evaluation holds out whole trials (default 20%) so windows from a trial
 cannot leak between training and test. Both methods are evaluated on the same
-held-out, known-label windows. Results include a prediction CSV and a JSON
-metrics report under `tools/slip_detection/Detection results/`.
+held-out, known-label windows. Results include a prediction CSV, a JSON metrics
+report, and a PNG plot under `tools/slip_detection/Detection results/`. The
+plot is generated automatically after detection and compares both confusion
+matrices and held-out metrics. Its header records the input, threshold settings,
+trial split, random seed, and logistic-regression configuration.
 
 Install the detector dependency into the project environment, then set the
 thresholds in the selected feature's units:

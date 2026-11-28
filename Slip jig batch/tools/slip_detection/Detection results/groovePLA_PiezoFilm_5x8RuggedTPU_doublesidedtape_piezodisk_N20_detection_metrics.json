@@ -1,0 +1,104 @@
+{
+  "input_csv": "tools\\slip_detection\\Labeled dry\\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20.csv",
+  "window_count": 5000,
+  "known_label_count": 4785,
+  "ambiguous_label_count": 215,
+  "channel_names": [
+    "value"
+  ],
+  "features_per_channel": [
+    "mean",
+    "rms",
+    "ac_rms",
+    "std",
+    "mean_abs_ac",
+    "peak_to_peak",
+    "min",
+    "max",
+    "max_abs_ac"
+  ],
+  "threshold_algorithm": {
+    "feature": "ac_rms",
+    "feature_aggregation": "mean across sensor channels",
+    "no_slip_threshold_inclusive": 0.4,
+    "slip_threshold_inclusive": 0.5,
+    "between_thresholds_prediction": -1,
+    "metrics_on_known_test_windows": {
+      "accuracy": 0.6778593913955928,
+      "precision_slip": 0.6778593913955928,
+      "recall_slip": 1.0,
+      "f1_slip": 0.8080050031269543,
+      "prediction_coverage": 1.0,
+      "confusion_matrix_true_rows_0_1_pred_columns_0_1_minus1": [
+        [
+          0,
+          307,
+          0
+        ],
+        [
+          0,
+          646,
+          0
+        ]
+      ]
+    }
+  },
+  "logistic_regression": {
+    "features": [
+      "value__ac_rms",
+      "value__max",
+      "value__max_abs_ac",
+      "value__mean",
+      "value__mean_abs_ac",
+      "value__min",
+      "value__peak_to_peak",
+      "value__rms",
+      "value__std"
+    ],
+    "standardized": true,
+    "regularization": "L2 (scikit-learn default)",
+    "training_label_count": 3832,
+    "test_label_count": 953,
+    "ambiguous_rows_excluded_from_fit_and_metrics": true,
+    "metrics": {
+      "accuracy": 0.6537250786988458,
+      "precision_slip": 0.6783295711060948,
+      "recall_slip": 0.9303405572755418,
+      "f1_slip": 0.7845953002610966,
+      "prediction_coverage": 1.0,
+      "confusion_matrix_true_rows_0_1_pred_columns_0_1_minus1": [
+        [
+          22,
+          285,
+          0
+        ],
+        [
+          45,
+          601,
+          0
+        ]
+      ]
+    }
+  },
+  "split": {
+    "strategy": "GroupShuffleSplit by trial",
+    "test_size": 0.2,
+    "random_state": 42,
+    "train_trials": [
+      1,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      10
+    ],
+    "test_trials": [
+      2,
+      9
+    ]
+  },
+  "predictions_csv": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_predictions.csv",
+  "plot_png": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_plot.png"
+}

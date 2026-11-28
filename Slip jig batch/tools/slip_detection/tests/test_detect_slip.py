@@ -77,12 +77,15 @@ class SlipDetectionTests(unittest.TestCase):
             summary = json.loads(metrics_path.read_text(encoding="utf-8"))
             with predictions_path.open(newline="", encoding="utf-8") as generated:
                 predictions = list(csv.DictReader(generated))
+            plot_path = output_dir / summary["plot_png"]
+            plot_signature = plot_path.read_bytes()[:8]
 
         self.assertEqual(summary["split"]["strategy"], "GroupShuffleSplit by trial")
         self.assertEqual(len(summary["split"]["test_trials"]), 2)
         self.assertEqual(len(predictions), 10)
         self.assertTrue(all(int(row["trial"]) in summary["split"]["test_trials"] for row in predictions))
         self.assertTrue(all(row["logistic_prediction"] in {"0", "1"} for row in predictions))
+        self.assertEqual(plot_signature, b"\x89PNG\r\n\x1a\n")
 
 
 if __name__ == "__main__":

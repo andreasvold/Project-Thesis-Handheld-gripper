@@ -18,6 +18,10 @@ import warnings
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.ticker import PercentFormatter
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -189,6 +193,88 @@ def _metrics(y_true: Sequence[int], y_pred: Sequence[int]) -> Dict[str, object]:
     }
 
 
+def _write_detection_plot(
+    path: Path,
+    summary: Dict[str, object],
+) -> None:
+    threshold_config = summary["threshold_algorithm"]
+    logistic_config = summary["logistic_regression"]
+    split = summary["split"]
+    threshold_metrics = threshold_config["metrics_on_known_test_windows"]
+    logistic_metrics = logistic_config["metrics"]
+    metric_names = ("accuracy", "precision_slip", "recall_slip", "f1_slip", "prediction_coverage")
+    metric_labels = ("Accuracy", "Precision", "Recall", "F1", "Coverage")
+    methods = (
+        ("Threshold", threshold_metrics),
+        ("Logistic regression", logistic_metrics),
+    )
+    confusion_key = "confusion_matrix_true_rows_0_1_pred_columns_0_1_minus1"
+    predicted_labels = ("No-slip", "Slip", "Ambiguous")
+    true_labels = ("No-slip", "Slip")
+
+    figure, axes = plt.subplots(1, 3, figsize=(13, 4.8))
+    for axis, (method_name, metrics) in zip(axes[:2], methods):
+        matrix = metrics[confusion_key]
+        image = axis.imshow(matrix, cmap="Blues", vmin=0)
+        axis.set_title(method_name, fontsize=12)
+        axis.set_xlabel("Predicted label")
+        axis.set_ylabel("True label")
+        axis.set_xticks(range(len(predicted_labels)), predicted_labels)
+        axis.set_yticks(range(len(true_labels)), true_labels)
+        midpoint = max(max(row) for row in matrix) / 2
+        for row_index, row in enumerate(matrix):
+            for column_index, count in enumerate(row):
+                color = "white" if count > midpoint else "black"
+                axis.text(column_index, row_index, str(count), ha="center", va="center", color=color)
+        figure.colorbar(image, ax=axis, fraction=0.046, pad=0.04, label="Windows")
+
+    metric_axis = axes[2]
+    positions = list(range(len(metric_names)))
+    bar_width = 0.36
+    for offset, (method_name, metrics) in zip((-bar_width / 2, bar_width / 2), methods):
+        values = [metrics[name] for name in metric_names]
+        metric_axis.bar(
+            [position + offset for position in positions],
+            values,
+            width=bar_width,
+            label=method_name,
+        )
+    metric_axis.set_title(
+        "Held-out test metrics\n(blue: threshold, orange: logistic regression)",
+        fontsize=11,
+    )
+    metric_axis.set_ylabel("Score")
+    metric_axis.set_ylim(0, 1)
+    metric_axis.yaxis.set_major_formatter(PercentFormatter(1.0))
+    metric_axis.set_xticks(positions, metric_labels, rotation=25, ha="right")
+
+    test_trials = ", ".join(str(trial) for trial in split["test_trials"])
+    context = "\n".join(
+        (
+            f"Input: {Path(summary['input_csv']).name}",
+            (
+                f"Threshold: {threshold_config['feature']} | "
+                f"no-slip <= {threshold_config['no_slip_threshold_inclusive']:g} | "
+                f"slip >= {threshold_config['slip_threshold_inclusive']:g}"
+            ),
+            (
+                f"Holdout: {split['strategy']} | test_size={split['test_size']:.0%} | "
+                f"random_state={split['random_state']} | test trials: {test_trials}"
+            ),
+            (
+                f"Logistic regression: standardized, L2, max_iter=2000 | "
+                f"known train/test windows: {logistic_config['training_label_count']}/"
+                f"{logistic_config['test_label_count']}"
+            ),
+        )
+    )
+    figure.suptitle("Slip detection evaluation", y=0.99)
+    figure.text(0.5, 0.91, context, ha="center", va="top", fontsize=8.5, linespacing=1.35)
+    figure.tight_layout(rect=(0, 0, 1, 0.75))
+    figure.savefig(path, dpi=160, bbox_inches="tight")
+    plt.close(figure)
+
+
 def run_detection(
     input_path: Path,
     output_dir: Path,
@@ -291,6 +377,7 @@ def run_detection(
     prefix = f"{input_path.stem}_detection"
     predictions_path = output_dir / f"{prefix}_predictions.csv"
     metrics_path = output_dir / f"{prefix}_metrics.json"
+    plot_path = output_dir / f"{prefix}_plot.png"
     metadata_names = [
         name
         for name in OUTPUT_METADATA
@@ -373,11 +460,13 @@ def run_detection(
             "test_trials": sorted(test_trials),
         },
         "predictions_csv": predictions_path.name,
+        "plot_png": plot_path.name,
     }
+    _write_detection_plot(plot_path, summary)
     metrics_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"Threshold metrics: {threshold_metrics}")
     print(f"Logistic regression metrics: {logistic_metrics}")
-    print(f"Wrote {predictions_path} and {metrics_path}")
+    print(f"Wrote {predictions_path}, {metrics_path}, and {plot_path}")
     return predictions_path, metrics_path
 
 
