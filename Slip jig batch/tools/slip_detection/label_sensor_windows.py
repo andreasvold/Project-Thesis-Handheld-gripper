@@ -231,16 +231,32 @@ def label_window(
     frames: Sequence[GroundTruthFrame],
     slip_threshold: float = 0.5,
     no_slip_threshold: float = 0.98,
+    no_gt_inside_method: str = "latest_previous_gt",
 ) -> LabelDecision:
     """Apply the configured zero/one/two/many-GT-row labeling rules."""
     if window_end_ms < window_start_ms:
         raise ValueError("sensor window end time precedes its start time")
+    if no_gt_inside_method not in ("latest_previous_gt", "next_future_gt"):
+        raise ValueError(
+            "no_gt_inside_method must be one of: "
+            "latest_previous_gt, next_future_gt"
+        )
     inside = [
         index for index, frame in enumerate(frames)
         if window_start_ms <= frame.time_ms <= window_end_ms
     ]
 
     if not inside:
+        if no_gt_inside_method == "next_future_gt":
+            following = [
+                (index, frame)
+                for index, frame in enumerate(frames)
+                if frame.time_ms > window_end_ms
+            ]
+            if not following:
+                return LabelDecision(-1, 0, None, None, None, "no_future_gt")
+            label = min(following, key=lambda item: (item[1].time_ms, item[0]))[1].label
+            return LabelDecision(label, 0, None, None, None, "next_future_gt")
         preceding = [
             (index, frame)
             for index, frame in enumerate(frames)
@@ -295,9 +311,15 @@ def generate(
     output_path: Path,
     slip_threshold: float,
     no_slip_threshold: float,
+    no_gt_inside_method: str = "latest_previous_gt",
 ) -> int:
     if window_size < 1:
         raise ValueError("window size must be at least one sensor reading")
+    if no_gt_inside_method not in ("latest_previous_gt", "next_future_gt"):
+        raise ValueError(
+            "no_gt_inside_method must be one of: "
+            "latest_previous_gt, next_future_gt"
+        )
     _validate_fraction("slip threshold", slip_threshold)
     _validate_fraction("no-slip threshold", no_slip_threshold)
     if not gt_csv.is_file():
@@ -370,6 +392,7 @@ def generate(
                     frames,
                     slip_threshold,
                     no_slip_threshold,
+                    no_gt_inside_method,
                 )
                 row = {
                     "trial": trial_number,
@@ -419,6 +442,12 @@ def main() -> None:
         help="required fraction of considered overlap labeled no-slip (default: >0.98)",
     )
     parser.add_argument(
+        "--no-gt-inside-method",
+        choices=("latest_previous_gt", "next_future_gt"),
+        default="latest_previous_gt",
+        help="label rule when a sensor window has no GT timestamp inside",
+    )
+    parser.add_argument(
         "--captures-dir",
         type=Path,
         default=DEFAULT_CAPTURE_DIR,
@@ -443,6 +472,7 @@ def main() -> None:
             output_path,
             args.slip_threshold,
             args.no_slip_threshold,
+            args.no_gt_inside_method,
         )
     except (OSError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")

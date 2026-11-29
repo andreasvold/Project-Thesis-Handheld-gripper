@@ -66,6 +66,7 @@ OUTPUT_METADATA = (
     "last_sensor_index",
     "start_time_ms",
     "end_time_ms",
+    "gt_rows_inside",
     "label_method",
 )
 
@@ -252,6 +253,9 @@ def _write_detection_plot(
     context = "\n".join(
         (
             f"Input: {Path(summary['input_csv']).name}",
+            f"No-GT-inside labeling: {summary['no_gt_inside_labeling']}",
+            f"Labeling statistics: {summary['labeling_statistics']['summary']}",
+            f"Train/test windows: {summary['train_test_window_count']['summary']}",
             (
                 f"Threshold: {threshold_config['feature']} | "
                 f"no-slip <= {threshold_config['no_slip_threshold_inclusive']:g} | "
@@ -428,11 +432,104 @@ def run_detection(
             writer.writerow(result)
 
     train_trials = sorted({known_trials[index] for index in train_positions})
+    no_gt_inside_rows = [
+        row for row in rows
+        if row["metadata"].get("gt_rows_inside", "") == "0"
+    ]
+    no_gt_inside_method_counts = {}
+    for row in no_gt_inside_rows:
+        method = row["metadata"].get("label_method", "unknown")
+        no_gt_inside_method_counts[method] = (
+            no_gt_inside_method_counts.get(method, 0) + 1
+        )
+    method_counts_text = (
+        ", ".join(
+            f"{method}={count}"
+            for method, count in sorted(no_gt_inside_method_counts.items())
+        )
+        if no_gt_inside_method_counts
+        else "not present in labeled CSV"
+    )
+    no_gt_inside_labeling = (
+        f"{len(no_gt_inside_rows)} windows | {method_counts_text}"
+    )
+    inside_counts = {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "3_plus": 0,
+        "unknown": 0,
+    }
+    label_method_counts = {}
+    for row in rows:
+        inside_text = row["metadata"].get("gt_rows_inside", "")
+        try:
+            inside_count = int(inside_text)
+        except (TypeError, ValueError):
+            inside_count = None
+        if inside_count is None:
+            inside_counts["unknown"] += 1
+        elif inside_count == 0:
+            inside_counts["0"] += 1
+        elif inside_count == 1:
+            inside_counts["1"] += 1
+        elif inside_count == 2:
+            inside_counts["2"] += 1
+        else:
+            inside_counts["3_plus"] += 1
+
+        method = row["metadata"].get("label_method", "")
+        if method:
+            label_method_counts[method] = label_method_counts.get(method, 0) + 1
+
+    known_inside_total = sum(
+        inside_counts[key] for key in ("0", "1", "2", "3_plus")
+    )
+    labeling_statistics = {
+        "gt_rows_inside_counts": inside_counts,
+        "gt_rows_inside_known_total": known_inside_total,
+        "label_method_counts": label_method_counts,
+        "summary": (
+            f"inside 0={inside_counts['0']}, "
+            f"1={inside_counts['1']}, "
+            f"2={inside_counts['2']}, "
+            f"3+={inside_counts['3_plus']}, "
+            f"unknown={inside_counts['unknown']}; "
+            f"sum={known_inside_total + inside_counts['unknown']} "
+            f"(label methods: "
+            + ", ".join(
+                f"{method}={count}"
+                for method, count in sorted(label_method_counts.items())
+            )
+            + ")"
+        ),
+    }
+
+    test_trials_set = set(sorted(test_trials))
+    train_trials_set = set(train_trials)
+    train_window_count = sum(row["trial"] in train_trials_set for row in rows)
+    test_window_count = sum(row["trial"] in test_trials_set for row in rows)
+    train_test_window_count = {
+        "train": train_window_count,
+        "test": test_window_count,
+        "sum": train_window_count + test_window_count,
+        "window_count": len(rows),
+        "summary": (
+            f"train={train_window_count}, test={test_window_count}, "
+            f"sum={train_window_count + test_window_count} "
+            f"(total={len(rows)})"
+        ),
+    }
     summary = {
         "input_csv": str(input_path),
         "window_count": len(rows),
         "known_label_count": sum(row["label"] in (0, 1) for row in rows),
         "ambiguous_label_count": sum(row["label"] == -1 for row in rows),
+        "no_gt_inside_window_count": len(no_gt_inside_rows),
+        "no_gt_inside_method_counts": no_gt_inside_method_counts,
+        "no_gt_inside_labeling": no_gt_inside_labeling,
+        "labeling_statistics": labeling_statistics,
+        "train_test_window_count": train_test_window_count,
         "channel_names": list(channels),
         "features_per_channel": list(CHANNEL_FEATURES),
         "threshold_algorithm": {

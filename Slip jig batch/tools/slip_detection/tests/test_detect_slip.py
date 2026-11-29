@@ -42,6 +42,8 @@ class SlipDetectionTests(unittest.TestCase):
                 "trial",
                 "window_index",
                 "label",
+                "gt_rows_inside",
+                "label_method",
                 "value_sample_0000",
                 "value_sample_0001",
                 "value_sample_0002",
@@ -58,6 +60,12 @@ class SlipDetectionTests(unittest.TestCase):
                                 "trial": trial,
                                 "window_index": window_index,
                                 "label": label,
+                                "gt_rows_inside": 0 if window_index == 0 else 1,
+                                "label_method": (
+                                    "next_future_gt"
+                                    if window_index == 0
+                                    else "one_gt_weighted_with_neighbors"
+                                ),
                                 "value_sample_0000": value,
                                 "value_sample_0001": value + 0.1,
                                 "value_sample_0002": value - 0.1,
@@ -83,6 +91,22 @@ class SlipDetectionTests(unittest.TestCase):
         self.assertEqual(summary["split"]["strategy"], "GroupShuffleSplit by trial")
         self.assertEqual(len(summary["split"]["test_trials"]), 2)
         self.assertEqual(len(predictions), 10)
+        self.assertEqual(summary["no_gt_inside_window_count"], 6)
+        self.assertEqual(
+            summary["no_gt_inside_method_counts"],
+            {"next_future_gt": 6},
+        )
+        labeling = summary["labeling_statistics"]["gt_rows_inside_counts"]
+        self.assertEqual(labeling["0"], 6)
+        self.assertEqual(
+            sum(
+                labeling[key]
+                for key in ("0", "1", "2", "3_plus", "unknown")
+            ),
+            summary["window_count"],
+        )
+        train_test = summary["train_test_window_count"]
+        self.assertEqual(train_test["sum"], train_test["window_count"])
         self.assertTrue(all(int(row["trial"]) in summary["split"]["test_trials"] for row in predictions))
         self.assertTrue(all(row["logistic_prediction"] in {"0", "1"} for row in predictions))
         self.assertEqual(plot_signature, b"\x89PNG\r\n\x1a\n")

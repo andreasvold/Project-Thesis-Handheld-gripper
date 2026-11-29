@@ -1,0 +1,39 @@
+{
+  "run_steps": [
+    "generate_gt_dry",
+    "label_sensor_windows",
+    "plot_sensor_windows",
+    "detect_slip"
+  ],
+  "paths": {
+    "captures_dir": "../captures/dry",
+    "ground_truth_dir": "GT dry",
+    "labeled_dir": "Labeled dry",
+    "detection_dir": "Detection results",
+    "plots_dir": "Window plots"
+  },
+  "ground_truth": {
+    "sigma_multiplier": 3.0,
+    "expected_trials": 10,
+    "threshold_dx_per_ms": null
+  },
+  "dataset": {
+    "condition": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape",
+    "sensor": "piezodisk",
+    "window_size": 20,
+    "slip_overlap_threshold": 0.5,
+    "no_slip_overlap_threshold": 0.98,
+    "no_gt_inside_method": "next_future_gt",
+    "no_slip_feature_threshold": 0.4,
+    "slip_feature_threshold": 0.5,
+    "threshold_feature": "ac_rms",
+    "test_size": 0.2,
+    "random_state": 42
+  },
+  "plots": {
+    "mode": "random",
+    "count": 12,
+    "random_state": 42,
+    "specific_windows": []
+  }
+}

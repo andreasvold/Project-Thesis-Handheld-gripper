@@ -24,6 +24,23 @@ class SensorWindowLabelTests(unittest.TestCase):
         self.assertEqual(result.label, 1)
         self.assertEqual(result.method, "latest_previous_gt")
 
+    def test_no_gt_timestamp_inside_can_use_next_future(self):
+        frames = [
+            GroundTruthFrame(0, 0),
+            GroundTruthFrame(10, 1),
+            GroundTruthFrame(20, 0),
+        ]
+
+        result = label_window(
+            11,
+            12,
+            frames,
+            no_gt_inside_method="next_future_gt",
+        )
+
+        self.assertEqual(result.label, 0)
+        self.assertEqual(result.method, "next_future_gt")
+
     def test_one_gt_timestamp_weights_overlapping_neighbor_intervals(self):
         frames = [
             GroundTruthFrame(0, 0),
