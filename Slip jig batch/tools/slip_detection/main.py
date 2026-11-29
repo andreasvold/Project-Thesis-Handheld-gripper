@@ -133,6 +133,8 @@ def run_pipeline(config_path: Path) -> None:
     paths = _section(config, "paths")
     ground_truth = _section(config, "ground_truth")
     dataset = _section(config, "dataset")
+    labeling = _section(config, "labeling")
+    detection = _section(config, "detection")
     plots = _section(config, "plots")
 
     captures_dir = _path(paths, "captures_dir", config_dir)
@@ -148,19 +150,19 @@ def run_pipeline(config_path: Path) -> None:
     if not isinstance(sensor, str) or not sensor:
         raise ValueError("dataset.sensor must be a non-empty string")
     try:
-        window_size = int(dataset["window_size"])
+        window_size = int(labeling["window_size"])
         expected_trials = int(ground_truth["expected_trials"])
         sigma_multiplier = float(ground_truth["sigma_multiplier"])
-        slip_overlap_threshold = float(dataset["slip_overlap_threshold"])
-        no_slip_overlap_threshold = float(dataset["no_slip_overlap_threshold"])
+        slip_overlap_threshold = float(labeling["slip_overlap_threshold"])
+        no_slip_overlap_threshold = float(labeling["no_slip_overlap_threshold"])
         no_gt_inside_method = str(
-            dataset.get("no_gt_inside_method", "latest_previous_gt")
+            labeling.get("no_gt_inside_method", "latest_previous_gt")
         )
-        no_slip_feature_threshold = float(dataset["no_slip_feature_threshold"])
-        slip_feature_threshold = float(dataset["slip_feature_threshold"])
-        threshold_feature = str(dataset["threshold_feature"])
-        test_size = float(dataset["test_size"])
-        random_state = int(dataset["random_state"])
+        no_slip_feature_threshold = float(detection["no_slip_feature_threshold"])
+        slip_feature_threshold = float(detection["slip_feature_threshold"])
+        threshold_feature = str(detection["threshold_feature"])
+        test_size = float(detection["test_size"])
+        random_state = int(detection["random_state"])
         plot_mode = str(plots["mode"])
         plot_count = int(plots["count"])
         plot_random_state = int(plots["random_state"])
@@ -169,7 +171,7 @@ def run_pipeline(config_path: Path) -> None:
         raise ValueError(f"invalid or missing pipeline setting: {error}") from error
     if no_gt_inside_method not in ("latest_previous_gt", "next_future_gt"):
         raise ValueError(
-            "dataset.no_gt_inside_method must be one of: "
+            "labeling.no_gt_inside_method must be one of: "
             "latest_previous_gt, next_future_gt"
         )
     if specific_windows is None:
@@ -237,6 +239,7 @@ def run_pipeline(config_path: Path) -> None:
                 plot_count,
                 specific_windows,
                 plot_random_state,
+                gt_csv,
             )
 
 

@@ -21,6 +21,50 @@ SAMPLE_COLUMN = re.compile(r"^(?P<channel>.+)_sample_(?P<index>\d+)$")
 TIMESTAMP_COLUMN = re.compile(r"^timestamp_ms_sample_(?P<index>\d+)$")
 LABEL_NAMES = {1: "SLIP", 0: "NO-SLIP", -1: "UNKNOWN"}
 LABEL_COLORS = {1: "tab:red", 0: "tab:green", -1: "tab:gray"}
+GT_LABEL_NAMES = {1: "SLIP", 0: "NO-SLIP", -1: "UNKNOWN"}
+GT_LABEL_COLORS = {1: "tab:red", 0: "tab:green", -1: "tab:gray"}
+
+
+def _parse_gt_label(value: str) -> int:
+    normalized = value.strip().lower()
+    return {
+        "slip": 1,
+        "1": 1,
+        "no_slip": 0,
+        "no-slip": 0,
+        "0": 0,
+        "unknown": -1,
+        "-1": -1,
+    }.get(normalized, -1)
+
+
+def _read_ground_truth(path: Path) -> Dict[int, List[Tuple[float, int]]]:
+    frames: Dict[int, List[Tuple[float, int]]] = {}
+    with path.open("r", encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        required = {"trial", "time_ms", "label"}
+        if reader.fieldnames is None or not required.issubset(reader.fieldnames):
+            raise ValueError(
+                f"{path}: expected CSV columns {', '.join(sorted(required))}"
+            )
+        for line_number, row in enumerate(reader, start=2):
+            try:
+                trial = int(row["trial"])
+                time_ms = float(row["time_ms"])
+            except (TypeError, ValueError, KeyError) as error:
+                raise ValueError(
+                    f"{path}:{line_number}: invalid GT row: {error}"
+                ) from error
+            if not math.isfinite(time_ms):
+                raise ValueError(
+                    f"{path}:{line_number}: non-finite GT timestamp"
+                )
+            frames.setdefault(trial, []).append(
+                (time_ms, _parse_gt_label(row["label"]))
+            )
+    for trial_frames in frames.values():
+        trial_frames.sort(key=lambda item: item[0])
+    return frames
 
 
 def _read_windows(path: Path) -> Tuple[List[Dict[str, object]], List[str]]:
@@ -160,7 +204,10 @@ def select_windows(
 
 
 def _write_plot(
-    window: Dict[str, object], channel_names: Sequence[str], output_path: Path
+    window: Dict[str, object],
+    channel_names: Sequence[str],
+    output_path: Path,
+    ground_truth: Dict[int, List[Tuple[float, int]]] | None = None,
 ) -> None:
     trial = int(window["trial"])
     window_index = int(window["window_index"])
@@ -191,6 +238,24 @@ def _write_plot(
     else:
         axis.set_xlim(start_time - 0.001, end_time + 0.001)
 
+    if ground_truth is not None:
+        gt_added = set()
+        for gt_time, gt_label in ground_truth.get(trial, []):
+            if start_time <= gt_time <= end_time:
+                gt_name = GT_LABEL_NAMES[gt_label]
+                gt_key = (gt_name, gt_time)
+                axis.axvline(
+                    gt_time,
+                    color=GT_LABEL_COLORS[gt_label],
+                    linestyle="--",
+                    linewidth=1.2,
+                    alpha=0.9,
+                    label=f"GT: {gt_name} @ {gt_time:g} ms"
+                    if gt_key not in gt_added
+                    else "_nolegend_",
+                )
+                gt_added.add(gt_key)
+
     axis.set_title(
         f"Trial {trial}, window {window_index} - {label_name}\n"
         f"{gt_count_text} | Label method: {window['label_method']}"
@@ -211,9 +276,15 @@ def generate_plots(
     count: int,
     specific_windows: Sequence[Dict[str, int]],
     random_state: int,
+    gt_csv: Path | None = None,
 ) -> List[Path]:
     if not input_path.is_file():
         raise ValueError(f"labeled windows CSV not found: {input_path}")
+    ground_truth = None
+    if gt_csv is not None:
+        if not gt_csv.is_file():
+            raise ValueError(f"GT CSV not found: {gt_csv}")
+        ground_truth = _read_ground_truth(gt_csv)
     windows, channel_names = _read_windows(input_path)
     selected = select_windows(
         windows, mode, count, specific_windows, random_state
@@ -225,7 +296,7 @@ def generate_plots(
             f"{input_path.stem}_trial_{window['trial']}"
             f"_window_{window['window_index']}.png"
         )
-        _write_plot(window, channel_names, path)
+        _write_plot(window, channel_names, path, ground_truth)
         plot_paths.append(path)
     print(f"Wrote {len(plot_paths)} sensor-window plots to {output_dir}")
     return plot_paths
@@ -234,6 +305,7 @@ def generate_plots(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path, help="labeled windows CSV")
+    parser.add_argument("--gt-csv", type=Path, help="camera ground-truth CSV")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--mode", choices=("random", "specific"), default="random")
     parser.add_argument("--count", type=int, default=12)
@@ -261,6 +333,7 @@ def main() -> None:
             args.count,
             specific_windows,
             args.random_state,
+            args.gt_csv,
         )
     except (OSError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")

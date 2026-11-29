@@ -253,7 +253,6 @@ def _write_detection_plot(
     context = "\n".join(
         (
             f"Input: {Path(summary['input_csv']).name}",
-            f"No-GT-inside labeling: {summary['no_gt_inside_labeling']}",
             f"Labeling statistics: {summary['labeling_statistics']['summary']}",
             f"Train/test windows: {summary['train_test_window_count']['summary']}",
             (

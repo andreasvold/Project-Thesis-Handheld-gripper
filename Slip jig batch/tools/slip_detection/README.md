@@ -123,10 +123,11 @@ than silently falling back to a window-level split.
 
 ## Choose workflow stages and inspect windows
 
-`config.json` configures the capture and output folders, ground-truth
-generation, the condition/sensor/window size to label, detector thresholds,
-and which sensor windows to plot. Its `run_steps` list selects which scripts
-to run. The available stage names are `generate_gt_dry`,
+`config.json` separates settings by purpose: `dataset` identifies the
+condition and sensor, `labeling` controls sensor window size and GT-to-window
+label rules, and `detection` controls detector thresholds and train/test
+settings. `paths`, `ground_truth`, and `plots` configure their respective
+stages. Its `run_steps` list selects which scripts to run. The available stage names are `generate_gt_dry`,
 `label_sensor_windows`, `detect_slip`, and `plot_sensor_windows`. Paths in the
 config are relative to that file. Run the configured stages from the
 repository root or any other working directory:

@@ -5,7 +5,11 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from plot_sensor_windows import generate_plots, select_windows
+from plot_sensor_windows import (
+    _read_ground_truth,
+    generate_plots,
+    select_windows,
+)
 
 
 def window(trial, window_index, label=-1):
@@ -20,6 +24,25 @@ def window(trial, window_index, label=-1):
 
 
 class PlotSensorWindowsTests(unittest.TestCase):
+    def test_ground_truth_csv_is_read_by_trial(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            gt_path = Path(temporary_directory) / "gt.csv"
+            gt_path.write_text(
+                "trial,time_ms,label\n"
+                "2,20.0,slip\n"
+                "1,10.0,no_slip\n"
+                "1,5.0,unknown\n",
+                encoding="utf-8",
+            )
+
+            ground_truth = _read_ground_truth(gt_path)
+
+            self.assertEqual(
+                ground_truth[1],
+                [(5.0, -1), (10.0, 0)],
+            )
+            self.assertEqual(ground_truth[2], [(20.0, 1)])
+
     def test_random_selection_is_repeatable_and_respects_count(self):
         windows = [window(1, index) for index in range(10)]
 

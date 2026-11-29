@@ -70,6 +70,12 @@ class RunPipelineTests(unittest.TestCase):
                 "1,0,-1,test,1.0,2.0,4.0,5.0\n",
                 encoding="utf-8",
             )
+            gt_dir = root / "GT dry"
+            gt_dir.mkdir()
+            (gt_dir / "condition.csv").write_text(
+                "trial,time_ms,label\n1,1.5,unknown\n",
+                encoding="utf-8",
+            )
             config = {
                 "run_steps": ["plot_sensor_windows"],
                 "paths": {
@@ -87,9 +93,13 @@ class RunPipelineTests(unittest.TestCase):
                 "dataset": {
                     "condition": "condition",
                     "sensor": "piezodisk",
+                },
+                "labeling": {
                     "window_size": 2,
                     "slip_overlap_threshold": 0.5,
                     "no_slip_overlap_threshold": 0.98,
+                },
+                "detection": {
                     "no_slip_feature_threshold": 0.4,
                     "slip_feature_threshold": 0.5,
                     "threshold_feature": "ac_rms",
@@ -137,9 +147,13 @@ class RunPipelineTests(unittest.TestCase):
                 "dataset": {
                     "condition": "condition",
                     "sensor": "piezodisk",
+                },
+                "labeling": {
                     "window_size": 2,
                     "slip_overlap_threshold": 0.5,
                     "no_slip_overlap_threshold": 0.98,
+                },
+                "detection": {
                     "no_slip_feature_threshold": 0.4,
                     "slip_feature_threshold": 0.5,
                     "threshold_feature": "ac_rms",

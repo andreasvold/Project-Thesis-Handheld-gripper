@@ -19,11 +19,15 @@
   },
   "dataset": {
     "condition": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape",
-    "sensor": "piezodisk",
+    "sensor": "piezodisk"
+  },
+  "labeling": {
     "window_size": 20,
     "slip_overlap_threshold": 0.5,
     "no_slip_overlap_threshold": 0.98,
-    "no_gt_inside_method": "next_future_gt",
+    "no_gt_inside_method": "next_future_gt"
+  },
+  "detection": {
     "no_slip_feature_threshold": 0.4,
     "slip_feature_threshold": 0.5,
     "threshold_feature": "ac_rms",
@@ -32,7 +36,7 @@
   },
   "plots": {
     "mode": "random",
-    "count": 12,
+    "count": 20,
     "random_state": 42,
     "specific_windows": []
   }
