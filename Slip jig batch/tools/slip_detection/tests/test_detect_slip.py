@@ -43,6 +43,25 @@ class SlipDetectionTests(unittest.TestCase):
                 "window_index",
                 "label",
                 "gt_rows_inside",
+                "gt_overlap_ms",
+                "slip_overlap_fraction",
+                "no_slip_overlap_fraction",
+                "slip_overlap_threshold",
+                "no_slip_overlap_threshold",
+                "inside_gt_label",
+                "next_future_gt_label",
+                "gt_overlap_ms",
+                "slip_overlap_fraction",
+                "no_slip_overlap_fraction",
+                "inside_gt_label",
+                "next_future_gt_label",
+                "gt_frame_count",
+                "gt_unknown_frame_count",
+                "gt_unknown_frames_discarded",
+                "gt_interval_count_all_frames",
+                "gt_interval_count_known_frames_only",
+                "gt_mean_interval_ms_all_frames",
+                "gt_mean_interval_ms_known_frames_only",
                 "label_method",
                 "value_sample_0000",
                 "value_sample_0001",
@@ -61,6 +80,36 @@ class SlipDetectionTests(unittest.TestCase):
                                 "window_index": window_index,
                                 "label": label,
                                 "gt_rows_inside": 0 if window_index == 0 else 1,
+                                "gt_overlap_ms": 10 if window_index else "",
+                                "slip_overlap_fraction": (
+                                    [0.2, 0.6, 0.8, 0.4][window_index - 1]
+                                    if window_index
+                                    else ""
+                                ),
+                                "no_slip_overlap_fraction": (
+                                    [0.8, 0.4, 0.2, 0.4][window_index - 1]
+                                    if window_index
+                                    else ""
+                                ),
+                                "slip_overlap_threshold": 0.5,
+                                "no_slip_overlap_threshold": 0.98,
+                                "inside_gt_label": (
+                                    [0, 1, 1, -1][window_index - 1]
+                                    if window_index
+                                    else ""
+                                ),
+                                "next_future_gt_label": (
+                                    [None, 0, 0, 1][window_index - 1]
+                                    if window_index
+                                    else ""
+                                ),
+                                "gt_frame_count": 30,
+                                "gt_unknown_frame_count": 6,
+                                "gt_unknown_frames_discarded": 0,
+                                "gt_interval_count_all_frames": 24,
+                                "gt_interval_count_known_frames_only": 18,
+                                "gt_mean_interval_ms_all_frames": 10,
+                                "gt_mean_interval_ms_known_frames_only": 15,
                                 "label_method": (
                                     "next_future_gt"
                                     if window_index == 0
@@ -95,6 +144,45 @@ class SlipDetectionTests(unittest.TestCase):
         self.assertEqual(
             summary["no_gt_inside_method_counts"],
             {"next_future_gt": 6},
+        )
+        inside_one = summary["inside_one_gt_statistics"]
+        self.assertEqual(inside_one["window_count"], 24)
+        self.assertEqual(
+            inside_one["middle_gt_label_counts"],
+            {"slip": 12, "no_slip": 6, "unknown": 6, "missing": 0},
+        )
+        self.assertEqual(
+            inside_one["next_future_gt_label_counts"],
+            {"slip": 6, "no_slip": 12, "unknown": 0, "missing": 6},
+        )
+        self.assertAlmostEqual(inside_one["mean_slip_overlap_fraction"], 0.5)
+        self.assertAlmostEqual(inside_one["mean_no_slip_overlap_fraction"], 0.45)
+        self.assertEqual(inside_one["slip_overlap_threshold"], 0.5)
+        self.assertEqual(inside_one["no_slip_overlap_threshold"], 0.98)
+        timing = summary["ground_truth_timing_statistics"]
+        self.assertEqual(timing["unknown_gt_frame_count"], 6)
+        self.assertEqual(timing["unknown_gt_frames_discarded_by_labeler"], 0)
+        self.assertEqual(timing["unknown_labeled_window_count"], 6)
+        self.assertEqual(timing["mean_interval_ms_all_frames"], 10)
+        self.assertEqual(timing["mean_interval_ms_known_frames_only"], 15)
+        self.assertEqual(
+            inside_one["gt_label_pair_statistics"]["slip->no_slip"][
+                "window_count"
+            ],
+            12,
+        )
+        self.assertIn("0>none", inside_one["plot_summary"])
+        self.assertIn("-1>1", inside_one["plot_summary"])
+        self.assertTrue(
+            all(
+                "inside_gt_label" in row
+                and "next_future_gt_label" in row
+                and "slip_overlap_fraction" in row
+                and "no_slip_overlap_fraction" in row
+                and "slip_overlap_threshold" in row
+                and "no_slip_overlap_threshold" in row
+                for row in predictions
+            )
         )
         labeling = summary["labeling_statistics"]["gt_rows_inside_counts"]
         self.assertEqual(labeling["0"], 6)

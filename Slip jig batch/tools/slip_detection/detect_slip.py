@@ -67,6 +67,20 @@ OUTPUT_METADATA = (
     "start_time_ms",
     "end_time_ms",
     "gt_rows_inside",
+    "gt_overlap_ms",
+    "slip_overlap_fraction",
+    "no_slip_overlap_fraction",
+    "slip_overlap_threshold",
+    "no_slip_overlap_threshold",
+    "inside_gt_label",
+    "next_future_gt_label",
+    "gt_frame_count",
+    "gt_unknown_frame_count",
+    "gt_unknown_frames_discarded",
+    "gt_interval_count_all_frames",
+    "gt_interval_count_known_frames_only",
+    "gt_mean_interval_ms_all_frames",
+    "gt_mean_interval_ms_known_frames_only",
     "label_method",
 )
 
@@ -213,7 +227,157 @@ def _write_detection_plot(
     predicted_labels = ("No-slip", "Slip", "Ambiguous")
     true_labels = ("No-slip", "Slip")
 
-    figure, axes = plt.subplots(1, 3, figsize=(13, 4.8))
+    figure = plt.figure(figsize=(14, 8))
+    layout = figure.add_gridspec(
+        2,
+        1,
+        height_ratios=(1.2, 2.8),
+        top=0.93,
+        bottom=0.07,
+        left=0.06,
+        right=0.97,
+        hspace=0.2,
+    )
+    summary_layout = layout[0].subgridspec(1, 2, width_ratios=(1.8, 1), wspace=0.12)
+    labeling_axis = figure.add_subplot(summary_layout[0, 0])
+    detection_axis = figure.add_subplot(summary_layout[0, 1])
+
+    def add_summary_panel(axis, heading: str, lines: Sequence[str]) -> None:
+        axis.set_facecolor("#f4f6f8")
+        for spine in axis.spines.values():
+            spine.set_color("#c8ced6")
+        axis.set_xticks([])
+        axis.set_yticks([])
+        axis.text(
+            0.02,
+            0.95,
+            heading,
+            transform=axis.transAxes,
+            fontsize=11,
+            fontweight="bold",
+            va="top",
+        )
+        axis.text(
+            0.02,
+            0.81,
+            "\n".join(lines),
+            transform=axis.transAxes,
+            fontsize=8.5,
+            va="top",
+            linespacing=1.3,
+        )
+
+    labeling = summary["labeling_statistics"]
+    gt_counts = labeling["gt_rows_inside_counts"]
+    timing = summary["ground_truth_timing_statistics"]
+    inside_one = summary["inside_one_gt_statistics"]
+    label_methods = ", ".join(
+        f"{method}={count}"
+        for method, count in sorted(labeling["label_method_counts"].items())
+    ) or "unavailable"
+    pair_codes = {
+        "no_slip": "0",
+        "slip": "1",
+        "unknown": "-1",
+        "missing": "none",
+    }
+    pair_items = []
+    for pair, pair_stats in sorted(inside_one["gt_label_pair_statistics"].items()):
+        middle, following = pair.split("->", maxsplit=1)
+        slip_share = pair_stats["mean_slip_overlap_fraction"]
+        no_slip_share = pair_stats["mean_no_slip_overlap_fraction"]
+        shares = (
+            f"{slip_share:.0%}/{no_slip_share:.0%}"
+            if slip_share is not None and no_slip_share is not None
+            else "n/a"
+        )
+        pair_items.append(
+            f"{pair_codes[middle]}->{pair_codes[following]} "
+            f"n={pair_stats['window_count']} S/N={shares}"
+        )
+    pair_lines = [
+        "; ".join(pair_items[index:index + 3])
+        for index in range(0, len(pair_items), 3)
+    ] or ["No inside=1 windows"]
+    mean_all = timing["mean_interval_ms_all_frames"]
+    mean_known = timing["mean_interval_ms_known_frames_only"]
+    mean_intervals_text = (
+        f"{mean_all:.2f}/{mean_known:.2f} ms"
+        if mean_all is not None and mean_known is not None
+        else "unavailable"
+    )
+    slip_share = inside_one["mean_slip_overlap_fraction"]
+    no_slip_share = inside_one["mean_no_slip_overlap_fraction"]
+    overlap_shares_text = (
+        f"{slip_share:.1%}/{no_slip_share:.1%}"
+        if slip_share is not None and no_slip_share is not None
+        else "unavailable"
+    )
+    labeling_lines = [
+        f"Input: {Path(summary['input_csv']).name}",
+        (
+            "Windows by in-window GT samples: "
+            f"0={gt_counts['0']}, 1={gt_counts['1']}, 2={gt_counts['2']}, "
+            f"3+={gt_counts['3_plus']}, unknown={gt_counts['unknown']}"
+        ),
+        f"Label methods: {label_methods}",
+        (
+            f"GT unknown frames: {timing['unknown_gt_frame_count']} retained, "
+            f"{timing['unknown_gt_frames_discarded_by_labeler']} discarded; "
+            f"mean GT gap all/known-only: {mean_intervals_text}*"
+        ),
+        (
+            f"Inside=1: {inside_one['window_count']} windows; middle GT "
+            f"1/0/-1={inside_one['middle_gt_label_counts']['slip']}/"
+            f"{inside_one['middle_gt_label_counts']['no_slip']}/"
+            f"{inside_one['middle_gt_label_counts']['unknown']}; next GT "
+            f"1/0/-1/none="
+            f"{inside_one['next_future_gt_label_counts']['slip']}/"
+            f"{inside_one['next_future_gt_label_counts']['no_slip']}/"
+            f"{inside_one['next_future_gt_label_counts']['unknown']}/"
+            f"{inside_one['next_future_gt_label_counts']['missing']}"
+        ),
+        (
+            f"Mean overlap shares S/N={overlap_shares_text}; label rules "
+            f"slip>{inside_one['slip_overlap_threshold']:.0%}, "
+            f"no-slip>{inside_one['no_slip_overlap_threshold']:.0%}; "
+            f"final labels 1/0/-1="
+            f"{inside_one['window_label_counts']['slip']}/"
+            f"{inside_one['window_label_counts']['no_slip']}/"
+            f"{inside_one['window_label_counts']['unknown']}"
+        ),
+        "GT pair counts and mean overlap shares (S/N):",
+        *pair_lines,
+        "*Known-only GT gap is a comparison; unknown GT rows are retained.",
+    ]
+
+    test_trials = ", ".join(str(trial) for trial in split["test_trials"])
+    detection_lines = [
+        (
+            f"Threshold detector: {threshold_config['feature']} | "
+            f"no-slip <= {threshold_config['no_slip_threshold_inclusive']:g} | "
+            f"slip >= {threshold_config['slip_threshold_inclusive']:g}"
+        ),
+        f"Split: {split['strategy']}; test size={split['test_size']:.0%}",
+        f"Windows: train={summary['train_test_window_count']['train']}, "
+        f"test={summary['train_test_window_count']['test']}, "
+        f"total={summary['window_count']}",
+        f"Test trials: {test_trials}; random state={split['random_state']}",
+        (
+            f"Logistic regression: known train/test="
+            f"{logistic_config['training_label_count']}/"
+            f"{logistic_config['test_label_count']}; "
+            f"unknown windows excluded={timing['unknown_labeled_window_count']}"
+        ),
+        "Unknown windows are excluded from fitting and known-label metrics.",
+    ]
+    add_summary_panel(labeling_axis, "LABELING", labeling_lines)
+    add_summary_panel(detection_axis, "DETECTION", detection_lines)
+
+    chart_layout = layout[1].subgridspec(
+        1, 3, width_ratios=(1, 1, 1.08), wspace=0.45
+    )
+    axes = [figure.add_subplot(chart_layout[0, index]) for index in range(3)]
     for axis, (method_name, metrics) in zip(axes[:2], methods):
         matrix = metrics[confusion_key]
         image = axis.imshow(matrix, cmap="Blues", vmin=0)
@@ -227,7 +391,7 @@ def _write_detection_plot(
             for column_index, count in enumerate(row):
                 color = "white" if count > midpoint else "black"
                 axis.text(column_index, row_index, str(count), ha="center", va="center", color=color)
-        figure.colorbar(image, ax=axis, fraction=0.046, pad=0.04, label="Windows")
+        figure.colorbar(image, ax=axis, fraction=0.046, pad=0.04)
 
     metric_axis = axes[2]
     positions = list(range(len(metric_names)))
@@ -248,32 +412,7 @@ def _write_detection_plot(
     metric_axis.set_ylim(0, 1)
     metric_axis.yaxis.set_major_formatter(PercentFormatter(1.0))
     metric_axis.set_xticks(positions, metric_labels, rotation=25, ha="right")
-
-    test_trials = ", ".join(str(trial) for trial in split["test_trials"])
-    context = "\n".join(
-        (
-            f"Input: {Path(summary['input_csv']).name}",
-            f"Labeling statistics: {summary['labeling_statistics']['summary']}",
-            f"Train/test windows: {summary['train_test_window_count']['summary']}",
-            (
-                f"Threshold: {threshold_config['feature']} | "
-                f"no-slip <= {threshold_config['no_slip_threshold_inclusive']:g} | "
-                f"slip >= {threshold_config['slip_threshold_inclusive']:g}"
-            ),
-            (
-                f"Holdout: {split['strategy']} | test_size={split['test_size']:.0%} | "
-                f"random_state={split['random_state']} | test trials: {test_trials}"
-            ),
-            (
-                f"Logistic regression: standardized, L2, max_iter=2000 | "
-                f"known train/test windows: {logistic_config['training_label_count']}/"
-                f"{logistic_config['test_label_count']}"
-            ),
-        )
-    )
     figure.suptitle("Slip detection evaluation", y=0.99)
-    figure.text(0.5, 0.91, context, ha="center", va="top", fontsize=8.5, linespacing=1.35)
-    figure.tight_layout(rect=(0, 0, 1, 0.75))
     figure.savefig(path, dpi=160, bbox_inches="tight")
     plt.close(figure)
 
@@ -504,6 +643,240 @@ def run_detection(
         ),
     }
 
+    inside_one_rows = [
+        row for row in rows
+        if row["metadata"].get("gt_rows_inside", "") == "1"
+    ]
+
+    def gt_label_name(value: object) -> str:
+        try:
+            label = int(value)
+        except (TypeError, ValueError):
+            return "missing"
+        return {1: "slip", 0: "no_slip", -1: "unknown"}.get(
+            label, "missing"
+        )
+
+    def uniform_metadata_fraction(field: str) -> float | None:
+        values = set()
+        for row in rows:
+            try:
+                value = float(row["metadata"].get(field, ""))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(value):
+                values.add(value)
+        return next(iter(values)) if len(values) == 1 else None
+
+    slip_label_threshold = uniform_metadata_fraction("slip_overlap_threshold")
+    no_slip_label_threshold = uniform_metadata_fraction(
+        "no_slip_overlap_threshold"
+    )
+    gt_frame_count = uniform_metadata_fraction("gt_frame_count")
+    gt_unknown_frame_count = uniform_metadata_fraction("gt_unknown_frame_count")
+    gt_unknown_frames_discarded = uniform_metadata_fraction(
+        "gt_unknown_frames_discarded"
+    )
+    gt_interval_count_all_frames = uniform_metadata_fraction(
+        "gt_interval_count_all_frames"
+    )
+    gt_interval_count_known_frames_only = uniform_metadata_fraction(
+        "gt_interval_count_known_frames_only"
+    )
+    gt_mean_interval_ms_all_frames = uniform_metadata_fraction(
+        "gt_mean_interval_ms_all_frames"
+    )
+    gt_mean_interval_ms_known_frames_only = uniform_metadata_fraction(
+        "gt_mean_interval_ms_known_frames_only"
+    )
+    def format_stat(value: float | None, suffix: str = "") -> str:
+        return f"{value:g}{suffix}" if value is not None else "unavailable"
+
+    ground_truth_timing_statistics = {
+        "gt_frame_count": gt_frame_count,
+        "unknown_gt_frame_count": gt_unknown_frame_count,
+        "unknown_gt_frames_discarded_by_labeler": gt_unknown_frames_discarded,
+        "interval_count_all_frames": gt_interval_count_all_frames,
+        "interval_count_known_frames_only": gt_interval_count_known_frames_only,
+        "mean_interval_ms_all_frames": gt_mean_interval_ms_all_frames,
+        "mean_interval_ms_known_frames_only": gt_mean_interval_ms_known_frames_only,
+        "unknown_labeled_window_count": sum(row["label"] == -1 for row in rows),
+        "summary": (
+            f"GT unknowns={format_stat(gt_unknown_frame_count)} kept; "
+            f"discarded by labeler="
+            f"{format_stat(gt_unknown_frames_discarded)}; "
+            f"mean interval all/known-only="
+            f"{format_stat(gt_mean_interval_ms_all_frames, ' ms')}/"
+            f"{format_stat(gt_mean_interval_ms_known_frames_only, ' ms')} "
+            f"(known-only is a what-if); "
+            f"unknown windows excluded from detection training/metrics="
+            f"{sum(row['label'] == -1 for row in rows)}"
+        ),
+    }
+
+    label_threshold_text = (
+        f"rule slip>{slip_label_threshold:.1%}, "
+        f"no-slip>{no_slip_label_threshold:.1%}"
+        if slip_label_threshold is not None
+        and no_slip_label_threshold is not None
+        else "label thresholds unavailable or inconsistent"
+    )
+
+    middle_gt_label_counts = {"slip": 0, "no_slip": 0, "unknown": 0, "missing": 0}
+    next_future_gt_label_counts = {
+        "slip": 0,
+        "no_slip": 0,
+        "unknown": 0,
+        "missing": 0,
+    }
+    gt_label_pair_statistics = {}
+    inside_one_window_label_counts = {"slip": 0, "no_slip": 0, "unknown": 0}
+    slip_fractions = []
+    no_slip_fractions = []
+    for row in inside_one_rows:
+        metadata = row["metadata"]
+        middle_label = gt_label_name(metadata.get("inside_gt_label", ""))
+        next_label = gt_label_name(metadata.get("next_future_gt_label", ""))
+        middle_gt_label_counts[middle_label] += 1
+        next_future_gt_label_counts[next_label] += 1
+        pair = f"{middle_label}->{next_label}"
+        pair_stats = gt_label_pair_statistics.setdefault(
+            pair,
+            {
+                "window_count": 0,
+                "window_label_counts": {"slip": 0, "no_slip": 0, "unknown": 0},
+                "slip_fractions": [],
+                "no_slip_fractions": [],
+            },
+        )
+        pair_stats["window_count"] += 1
+        window_label_name = {1: "slip", 0: "no_slip", -1: "unknown"}[
+            row["label"]
+        ]
+        pair_stats["window_label_counts"][window_label_name] += 1
+        inside_one_window_label_counts[window_label_name] += 1
+        for field, fractions in (
+            ("slip_overlap_fraction", slip_fractions),
+            ("no_slip_overlap_fraction", no_slip_fractions),
+        ):
+            try:
+                fraction = float(metadata.get(field, ""))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(fraction):
+                fractions.append(fraction)
+                pair_field = (
+                    "slip_fractions"
+                    if field == "slip_overlap_fraction"
+                    else "no_slip_fractions"
+                )
+                pair_stats[pair_field].append(fraction)
+
+    mean_slip_fraction = (
+        statistics.mean(slip_fractions) if slip_fractions else None
+    )
+    mean_no_slip_fraction = (
+        statistics.mean(no_slip_fractions) if no_slip_fractions else None
+    )
+    ratio_value_text = (
+        f"{mean_slip_fraction:.1%}/{mean_no_slip_fraction:.1%}"
+        if mean_slip_fraction is not None and mean_no_slip_fraction is not None
+        else "unavailable"
+    )
+    for pair_stats in gt_label_pair_statistics.values():
+        pair_slip_fractions = pair_stats.pop("slip_fractions")
+        pair_no_slip_fractions = pair_stats.pop("no_slip_fractions")
+        pair_stats["mean_slip_overlap_fraction"] = (
+            statistics.mean(pair_slip_fractions) if pair_slip_fractions else None
+        )
+        pair_stats["mean_no_slip_overlap_fraction"] = (
+            statistics.mean(pair_no_slip_fractions)
+            if pair_no_slip_fractions
+            else None
+        )
+    pair_summary = "; ".join(
+        (
+            f"{pair} n={stats['window_count']}, "
+            f"mean S/N="
+            f"{stats['mean_slip_overlap_fraction']:.1%}/"
+            f"{stats['mean_no_slip_overlap_fraction']:.1%}, "
+            f"out={stats['window_label_counts']}"
+        )
+        if stats["mean_slip_overlap_fraction"] is not None
+        and stats["mean_no_slip_overlap_fraction"] is not None
+        else f"{pair} n={stats['window_count']}, overlap shares unavailable"
+        for pair, stats in sorted(gt_label_pair_statistics.items())
+    ) or "no inside=1 windows"
+    pair_abbreviations = {
+        "no_slip": "0",
+        "slip": "1",
+        "unknown": "-1",
+        "missing": "none",
+    }
+    compact_pair_summary = "; ".join(
+        (
+            f"{pair_abbreviations[middle]}>{pair_abbreviations[following]} "
+            f"{stats['window_count']}:"
+            f"{stats['mean_slip_overlap_fraction']:.0%}/"
+            f"{stats['mean_no_slip_overlap_fraction']:.0%}"
+        )
+        if stats["mean_slip_overlap_fraction"] is not None
+        and stats["mean_no_slip_overlap_fraction"] is not None
+        else (
+            f"{pair_abbreviations[middle]}>{pair_abbreviations[following]} "
+            f"{stats['window_count']}:n/a"
+        )
+        for pair, stats in sorted(gt_label_pair_statistics.items())
+        for middle, following in [pair.split("->", maxsplit=1)]
+    ) or "none"
+    plot_summary = (
+        f"Inside=1 {len(inside_one_rows)}; middle GT S/N/U/M="
+        f"{middle_gt_label_counts['slip']}/{middle_gt_label_counts['no_slip']}/"
+        f"{middle_gt_label_counts['unknown']}/{middle_gt_label_counts['missing']}; "
+        f"next GT S/N/U/M={next_future_gt_label_counts['slip']}/"
+        f"{next_future_gt_label_counts['no_slip']}/"
+        f"{next_future_gt_label_counts['unknown']}/"
+        f"{next_future_gt_label_counts['missing']}\n"
+        f"Mean overlap shares S/N={ratio_value_text}; {label_threshold_text}; "
+        f"final labels S/N/U={inside_one_window_label_counts['slip']}/"
+        f"{inside_one_window_label_counts['no_slip']}/"
+        f"{inside_one_window_label_counts['unknown']}\n"
+        f"Pair means S/N (0=no-slip, 1=slip, -1=unknown, "
+        f"none=no next GT): "
+        f"{compact_pair_summary}"
+    )
+    inside_one_gt_statistics = {
+        "window_count": len(inside_one_rows),
+        "middle_gt_label_counts": middle_gt_label_counts,
+        "next_future_gt_label_counts": next_future_gt_label_counts,
+        "gt_label_pair_statistics": gt_label_pair_statistics,
+        "window_label_counts": inside_one_window_label_counts,
+        "mean_slip_overlap_fraction": mean_slip_fraction,
+        "mean_no_slip_overlap_fraction": mean_no_slip_fraction,
+        "slip_overlap_threshold": slip_label_threshold,
+        "no_slip_overlap_threshold": no_slip_label_threshold,
+        "overlap_fraction_definition": (
+            "class overlap duration / total considered overlap duration; "
+            "unknown intervals contribute to the denominator"
+        ),
+        "plot_summary": plot_summary,
+        "summary": (
+            f"Inside=1 ({len(inside_one_rows)}): middle GT slip/no-slip/unknown="
+            f"{middle_gt_label_counts['slip']}/{middle_gt_label_counts['no_slip']}/"
+            f"{middle_gt_label_counts['unknown']}; next GT slip/no-slip/unknown="
+            f"{next_future_gt_label_counts['slip']}/"
+            f"{next_future_gt_label_counts['no_slip']}/"
+            f"{next_future_gt_label_counts['unknown']}; "
+            f"\nMean overlap shares slip/no-slip={ratio_value_text}; "
+            f"{label_threshold_text}; "
+            f"final window labels slip/no-slip/unknown="
+            f"{inside_one_window_label_counts['slip']}/"
+            f"{inside_one_window_label_counts['no_slip']}/"
+            f"{inside_one_window_label_counts['unknown']}; "
+            f"\nMiddle->next pairs: {pair_summary}"
+        ),
+    }
+
     test_trials_set = set(sorted(test_trials))
     train_trials_set = set(train_trials)
     train_window_count = sum(row["trial"] in train_trials_set for row in rows)
@@ -528,6 +901,8 @@ def run_detection(
         "no_gt_inside_method_counts": no_gt_inside_method_counts,
         "no_gt_inside_labeling": no_gt_inside_labeling,
         "labeling_statistics": labeling_statistics,
+        "inside_one_gt_statistics": inside_one_gt_statistics,
+        "ground_truth_timing_statistics": ground_truth_timing_statistics,
         "train_test_window_count": train_test_window_count,
         "channel_names": list(channels),
         "features_per_channel": list(CHANNEL_FEATURES),

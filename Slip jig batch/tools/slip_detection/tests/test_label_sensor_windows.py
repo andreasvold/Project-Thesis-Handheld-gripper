@@ -3,10 +3,33 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from label_sensor_windows import GroundTruthFrame, label_window, parse_label
+from label_sensor_windows import (
+    GroundTruthFrame,
+    _ground_truth_timing_statistics,
+    label_window,
+    parse_label,
+)
 
 
 class SensorWindowLabelTests(unittest.TestCase):
+    def test_unknown_gt_frames_are_counted_but_not_discarded(self):
+        statistics = _ground_truth_timing_statistics(
+            {
+                1: [
+                    GroundTruthFrame(0, -1),
+                    GroundTruthFrame(10, 1),
+                    GroundTruthFrame(30, 0),
+                ]
+            }
+        )
+
+        self.assertEqual(statistics["gt_unknown_frame_count"], 1)
+        self.assertEqual(statistics["gt_unknown_frames_discarded"], 0)
+        self.assertAlmostEqual(statistics["gt_mean_interval_ms_all_frames"], 15)
+        self.assertAlmostEqual(
+            statistics["gt_mean_interval_ms_known_frames_only"], 20
+        )
+
     def test_gt_words_map_to_numeric_labels(self):
         self.assertEqual(parse_label("slip"), 1)
         self.assertEqual(parse_label("no_slip"), 0)
@@ -54,6 +77,40 @@ class SensorWindowLabelTests(unittest.TestCase):
         self.assertEqual(result.inside_count, 1)
         self.assertAlmostEqual(result.slip_fraction, 1.0)
         self.assertEqual(result.label, 1)
+        self.assertEqual(result.inside_gt_label, 1)
+        self.assertEqual(result.next_future_gt_label, 1)
+
+    def test_one_gt_decision_records_middle_and_future_gt_and_overlap_shares(self):
+        frames = [
+            GroundTruthFrame(0, 0),
+            GroundTruthFrame(10, 1),
+            GroundTruthFrame(20, 0),
+        ]
+
+        result = label_window(5, 15, frames)
+
+        self.assertEqual(result.inside_gt_label, 1)
+        self.assertEqual(result.next_future_gt_label, 0)
+        self.assertAlmostEqual(result.slip_fraction, 0.5)
+        self.assertAlmostEqual(result.no_slip_fraction, 0.5)
+        self.assertEqual(result.label, -1)
+        self.assertEqual(result.inside_gt_label, 1)
+        self.assertEqual(result.next_future_gt_label, 1)
+
+    def test_one_gt_decision_records_middle_and_future_gt_and_overlap_shares(self):
+        frames = [
+            GroundTruthFrame(0, 0),
+            GroundTruthFrame(10, 1),
+            GroundTruthFrame(20, 0),
+        ]
+
+        result = label_window(5, 15, frames)
+
+        self.assertEqual(result.inside_gt_label, 1)
+        self.assertEqual(result.next_future_gt_label, 0)
+        self.assertAlmostEqual(result.slip_fraction, 0.5)
+        self.assertAlmostEqual(result.no_slip_fraction, 0.5)
+        self.assertEqual(result.label, -1)
 
     def test_unknown_overlap_counts_against_no_slip_threshold(self):
         frames = [

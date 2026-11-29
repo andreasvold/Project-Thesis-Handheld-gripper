@@ -1,5 +1,5 @@
 {
-  "input_csv": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\Labeled dry\\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20.csv",
+  "input_csv": "tools\\slip_detection\\Labeled dry\\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20.csv",
   "window_count": 5000,
   "known_label_count": 4685,
   "ambiguous_label_count": 315,
@@ -24,6 +24,106 @@
       "no_future_gt": 104
     },
     "summary": "inside 0=2584, 1=2416, 2=0, 3+=0, unknown=0; sum=5000 (label methods: next_future_gt=2480, no_future_gt=104, one_gt_weighted_with_neighbors=2416)"
+  },
+  "inside_one_gt_statistics": {
+    "window_count": 2416,
+    "middle_gt_label_counts": {
+      "slip": 1487,
+      "no_slip": 929,
+      "unknown": 0,
+      "missing": 0
+    },
+    "next_future_gt_label_counts": {
+      "slip": 1488,
+      "no_slip": 918,
+      "unknown": 0,
+      "missing": 10
+    },
+    "gt_label_pair_statistics": {
+      "no_slip->no_slip": {
+        "window_count": 705,
+        "window_label_counts": {
+          "slip": 0,
+          "no_slip": 705,
+          "unknown": 0
+        },
+        "mean_slip_overlap_fraction": 0.0,
+        "mean_no_slip_overlap_fraction": 1.0
+      },
+      "no_slip->slip": {
+        "window_count": 215,
+        "window_label_counts": {
+          "slip": 103,
+          "no_slip": 3,
+          "unknown": 109
+        },
+        "mean_slip_overlap_fraction": 0.4642324680179903,
+        "mean_no_slip_overlap_fraction": 0.5357675319820098
+      },
+      "slip->slip": {
+        "window_count": 1273,
+        "window_label_counts": {
+          "slip": 1273,
+          "no_slip": 0,
+          "unknown": 0
+        },
+        "mean_slip_overlap_fraction": 1.0,
+        "mean_no_slip_overlap_fraction": 0.0
+      },
+      "slip->no_slip": {
+        "window_count": 213,
+        "window_label_counts": {
+          "slip": 109,
+          "no_slip": 2,
+          "unknown": 102
+        },
+        "mean_slip_overlap_fraction": 0.5030096510874682,
+        "mean_no_slip_overlap_fraction": 0.4969903489125318
+      },
+      "slip->missing": {
+        "window_count": 1,
+        "window_label_counts": {
+          "slip": 1,
+          "no_slip": 0,
+          "unknown": 0
+        },
+        "mean_slip_overlap_fraction": 1.0,
+        "mean_no_slip_overlap_fraction": 0.0
+      },
+      "no_slip->missing": {
+        "window_count": 9,
+        "window_label_counts": {
+          "slip": 0,
+          "no_slip": 9,
+          "unknown": 0
+        },
+        "mean_slip_overlap_fraction": 0.0,
+        "mean_no_slip_overlap_fraction": 1.0
+      }
+    },
+    "window_label_counts": {
+      "slip": 1486,
+      "no_slip": 719,
+      "unknown": 211
+    },
+    "mean_slip_overlap_fraction": 0.6129764223118785,
+    "mean_no_slip_overlap_fraction": 0.3870235776881214,
+    "slip_overlap_threshold": 0.5,
+    "no_slip_overlap_threshold": 0.98,
+    "overlap_fraction_definition": "class overlap duration / total considered overlap duration; unknown intervals contribute to the denominator",
+    "plot_summary": "Inside=1 2416; middle GT S/N/U/M=1487/929/0/0; next GT S/N/U/M=1488/918/0/10\nMean overlap shares S/N=61.3%/38.7%; rule slip>50.0%, no-slip>98.0%; final labels S/N/U=1486/719/211\nPair means S/N (0=no-slip, 1=slip, -1=unknown, none=no next GT): 0>none 9:0%/100%; 0>0 705:0%/100%; 0>1 215:46%/54%; 1>none 1:100%/0%; 1>0 213:50%/50%; 1>1 1273:100%/0%",
+    "summary": "Inside=1 (2416): middle GT slip/no-slip/unknown=1487/929/0; next GT slip/no-slip/unknown=1488/918/0; \nMean overlap shares slip/no-slip=61.3%/38.7%; rule slip>50.0%, no-slip>98.0%; final window labels slip/no-slip/unknown=1486/719/211; \nMiddle->next pairs: no_slip->missing n=9, mean S/N=0.0%/100.0%, out={'slip': 0, 'no_slip': 9, 'unknown': 0}; no_slip->no_slip n=705, mean S/N=0.0%/100.0%, out={'slip': 0, 'no_slip': 705, 'unknown': 0}; no_slip->slip n=215, mean S/N=46.4%/53.6%, out={'slip': 103, 'no_slip': 3, 'unknown': 109}; slip->missing n=1, mean S/N=100.0%/0.0%, out={'slip': 1, 'no_slip': 0, 'unknown': 0}; slip->no_slip n=213, mean S/N=50.3%/49.7%, out={'slip': 109, 'no_slip': 2, 'unknown': 102}; slip->slip n=1273, mean S/N=100.0%/0.0%, out={'slip': 1273, 'no_slip': 0, 'unknown': 0}"
+  },
+  "ground_truth_timing_statistics": {
+    "gt_frame_count": 2768.0,
+    "unknown_gt_frame_count": 208.0,
+    "unknown_gt_frames_discarded_by_labeler": 0.0,
+    "interval_count_all_frames": 2758.0,
+    "interval_count_known_frames_only": 2550.0,
+    "mean_interval_ms_all_frames": 17.75090645395214,
+    "mean_interval_ms_known_frames_only": 19.15607843137255,
+    "unknown_labeled_window_count": 315,
+    "summary": "GT unknowns=208 kept; discarded by labeler=0; mean interval all/known-only=17.7509 ms/19.1561 ms (known-only is a what-if); unknown windows excluded from detection training/metrics=315"
   },
   "train_test_window_count": {
     "train": 4000,

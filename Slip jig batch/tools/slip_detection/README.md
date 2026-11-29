@@ -78,11 +78,30 @@ GT row labels are treated as applying over the interval from the preceding GT
 timestamp up to that row's timestamp, consistent with the velocity calculation.
 With zero GT timestamps inside a window, the latest preceding GT row is used.
 With one timestamp, overlapping intervals of the previous/current/next GT rows
-are weighted. With two, the second row's label is used. With three or more,
+are weighted. The labeled CSV records the middle GT label, the next GT label,
+both overlap fractions, and the configured overlap thresholds so the decision
+can be audited per window. Detection metrics also summarize middle/next GT
+label pairs and their mean overlap fractions for all one-GT windows. With two,
+the second row's label is used. With three or more,
 only intervals belonging to GT rows timestamped inside the window are weighted.
 Unknown overlap counts in the percentage denominator but contributes to neither
-slip nor no-slip. The output includes the decision method and overlap fractions
-to make the labeling auditable.
+slip nor no-slip. Unknown GT rows are retained by the labeling phase; none are
+discarded. For a diagnostic comparison, the labeled CSV and detection plot show
+the mean interval between adjacent GT rows using all rows and using only known
+(`slip`/`no_slip`) rows. The known-only interval is a what-if statistic: it does
+not mean unknown GT rows were removed before labeling. The plot also reports
+the number of output windows labeled unknown (`-1`).
+
+The GT generator marks a frame unknown when it has no usable velocity (for
+example, the first frame in a trial or a non-positive time delta). A direct
+label choice for a zero-inside window (previous or future, per config) or a
+two-inside window can therefore also produce `-1`. For weighted decisions,
+unknown-labeled intervals remain part of the overlap denominator, but do not
+increase either the slip or no-slip fraction.
+
+During detection, windows labeled `-1` are excluded from model fitting and
+known-label evaluation metrics, but are retained in the labeled CSV. Unknown
+windows from held-out trials still receive predictions in the prediction CSV.
 
 ## Slip detection algorithms
 

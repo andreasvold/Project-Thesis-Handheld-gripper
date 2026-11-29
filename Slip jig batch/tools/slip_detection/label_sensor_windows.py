@@ -10,6 +10,7 @@ Example:
 import argparse
 import csv
 import math
+import statistics
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,6 +42,8 @@ class LabelDecision:
     slip_fraction: Optional[float]
     no_slip_fraction: Optional[float]
     method: str
+    inside_gt_label: Optional[int] = None
+    next_future_gt_label: Optional[int] = None
 
 
 def parse_label(value: str) -> int:
@@ -96,6 +99,41 @@ def read_ground_truth(path: Path) -> Dict[int, List[GroundTruthFrame]]:
             raise ValueError(f"{path}: GT timestamps go backwards in trial {trial_number}")
         result[trial_number] = ordered
     return result
+
+
+def _ground_truth_timing_statistics(
+    trials: Dict[int, List[GroundTruthFrame]],
+) -> Dict[str, object]:
+    all_intervals = [
+        current.time_ms - previous.time_ms
+        for frames in trials.values()
+        for previous, current in zip(frames, frames[1:])
+    ]
+    known_intervals = [
+        current.time_ms - previous.time_ms
+        for frames in trials.values()
+        for previous, current in zip(
+            [frame for frame in frames if frame.label != -1],
+            [frame for frame in frames if frame.label != -1][1:],
+        )
+    ]
+    return {
+        "gt_frame_count": sum(len(frames) for frames in trials.values()),
+        "gt_unknown_frame_count": sum(
+            frame.label == -1
+            for frames in trials.values()
+            for frame in frames
+        ),
+        "gt_unknown_frames_discarded": 0,
+        "gt_interval_count_all_frames": len(all_intervals),
+        "gt_interval_count_known_frames_only": len(known_intervals),
+        "gt_mean_interval_ms_all_frames": (
+            statistics.mean(all_intervals) if all_intervals else None
+        ),
+        "gt_mean_interval_ms_known_frames_only": (
+            statistics.mean(known_intervals) if known_intervals else None
+        ),
+    }
 
 
 def read_sensor_block(path: Path, sensor_name: str) -> Tuple[List[str], List[SensorSample]]:
@@ -270,7 +308,7 @@ def label_window(
     if len(inside) == 1:
         index = inside[0]
         neighbors = range(max(0, index - 1), min(len(frames), index + 2))
-        return _weighted_decision(
+        decision = _weighted_decision(
             frames,
             list(neighbors),
             window_start_ms,
@@ -279,6 +317,16 @@ def label_window(
             no_slip_threshold,
             1,
             "one_gt_weighted_with_neighbors",
+        )
+        return LabelDecision(
+            decision.label,
+            decision.inside_count,
+            decision.overlap_ms,
+            decision.slip_fraction,
+            decision.no_slip_fraction,
+            decision.method,
+            frames[index].label,
+            frames[index + 1].label if index + 1 < len(frames) else None,
         )
 
     if len(inside) == 2:
@@ -330,6 +378,7 @@ def generate(
         raise ValueError("output path must not overwrite the GT CSV")
 
     gt_trials = read_ground_truth(gt_csv)
+    gt_timing_statistics = _ground_truth_timing_statistics(gt_trials)
     condition = gt_csv.stem
     prepared = {}
     for trial_number, frames in sorted(gt_trials.items()):
@@ -360,6 +409,11 @@ def generate(
         "gt_overlap_ms",
         "slip_overlap_fraction",
         "no_slip_overlap_fraction",
+        "slip_overlap_threshold",
+        "no_slip_overlap_threshold",
+        "inside_gt_label",
+        "next_future_gt_label",
+        *gt_timing_statistics.keys(),
         "label",
         "label_method",
     ]
@@ -407,6 +461,11 @@ def generate(
                     "gt_overlap_ms": decision.overlap_ms,
                     "slip_overlap_fraction": decision.slip_fraction,
                     "no_slip_overlap_fraction": decision.no_slip_fraction,
+                    "slip_overlap_threshold": slip_threshold,
+                    "no_slip_overlap_threshold": no_slip_threshold,
+                    "inside_gt_label": decision.inside_gt_label,
+                    "next_future_gt_label": decision.next_future_gt_label,
+                    **gt_timing_statistics,
                     "label": decision.label,
                     "label_method": decision.method,
                 }
