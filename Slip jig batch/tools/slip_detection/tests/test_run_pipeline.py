@@ -81,7 +81,7 @@ class RunPipelineTests(unittest.TestCase):
             root = Path(temporary_directory)
             labeled_dir = root / "data" / "Labeled dry"
             labeled_dir.mkdir(parents=True)
-            labeled_csv = labeled_dir / "condition_piezodisk_N2.csv"
+            labeled_csv = labeled_dir / "condition_N2.csv"
             labeled_csv.write_text(
                 "trial,window_index,label,label_method,"
                 "timestamp_ms_sample_0000,timestamp_ms_sample_0001,"
@@ -111,7 +111,6 @@ class RunPipelineTests(unittest.TestCase):
                 },
                 "dataset": {
                     "condition": "condition",
-                    "sensor": "piezodisk",
                 },
                 "labeling": {
                     "window_size": 2,
@@ -143,7 +142,7 @@ class RunPipelineTests(unittest.TestCase):
 
             run_pipeline(config_path)
 
-            plot_path = root / "data" / "Window plots" / "condition_piezodisk_N2_trial_1_window_0.png"
+            plot_path = root / "data" / "Window plots" / "condition_N2_trial_1_window_0.png"
             self.assertTrue(plot_path.is_file())
 
     def test_selected_stages_run_in_plot_before_detection_order(self):
@@ -173,7 +172,6 @@ class RunPipelineTests(unittest.TestCase):
                 },
                 "dataset": {
                     "condition": "condition",
-                    "sensor": "piezodisk",
                 },
                 "labeling": {
                     "window_size": 2,
@@ -184,6 +182,14 @@ class RunPipelineTests(unittest.TestCase):
                     "train": {
                         "logistic_regression_max_iter": 2000,
                         "random_state": 42,
+                        "features": ["ac_rms"],
+                        "spectral_power": {
+                            "enabled": True,
+                            "logistic_regression": {
+                                "C": 1.0,
+                                "max_iter": 5000,
+                            },
+                        },
                     },
                     "test": {
                         "no_slip_feature_threshold": 0.4,
@@ -225,19 +231,36 @@ class RunPipelineTests(unittest.TestCase):
             def fake_train(*args):
                 stage_calls.append("train_detection")
 
+            def fake_train_spectral(*args):
+                stage_calls.append("train_spectral_power_model")
+
             def fake_test(*args):
                 stage_calls.append("test_detection")
 
             with (
                 patch("main.generate_ground_truth", side_effect=fake_generate_gt),
-                patch("main.generate_labeled_windows", side_effect=fake_label_windows),
+                patch(
+                    "main.generate_labeled_windows",
+                    side_effect=fake_label_windows,
+                ) as label_windows_mock,
                 patch("main.generate_plots", side_effect=fake_plots),
-                patch("main.prepare_data", side_effect=fake_prepare),
-                patch("main.train_model", side_effect=fake_train),
+                patch("main.prepare_data", side_effect=fake_prepare) as prepare_mock,
+                patch("main.train_model", side_effect=fake_train) as train_model_mock,
+                patch(
+                    "main.train_spectral_power_model", side_effect=fake_train_spectral
+                ) as spectral_train_mock,
                 patch("main.run_test", side_effect=fake_test),
             ):
                 run_pipeline(config_path)
 
+            self.assertIsNone(label_windows_mock.call_args.args[2])
+            self.assertEqual(
+                label_windows_mock.call_args.args[4].name,
+                "condition_N2.csv",
+            )
+            self.assertEqual(train_model_mock.call_args.args[-1], ["ac_rms"])
+            self.assertTrue(prepare_mock.call_args.args[-1]["enabled"])
+            self.assertEqual(spectral_train_mock.call_args.args[-2], 1.0)
             self.assertEqual(
                 stage_calls,
                 [
@@ -246,6 +269,7 @@ class RunPipelineTests(unittest.TestCase):
                     "plot_sensor_windows",
                     "prepare_detection_data",
                     "train_detection",
+                    "train_spectral_power_model",
                     "test_detection",
                 ],
             )

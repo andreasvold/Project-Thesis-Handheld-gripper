@@ -64,16 +64,18 @@ when the script is run again.
 `MovN_<condition>.txt` captures, then writes one combined, wide CSV with one
 row per window. It uses non-overlapping windows and drops an incomplete final
 window. `--window-size` sets the number of readings; select the sensor block
-name as it appears after `#SENSOR` in the raw capture.
+is detected from the capture file. If a capture contains multiple sensor
+blocks, `--sensor` can be used as an explicit override.
 
 ```powershell
 python tools/slip_detection/scripts/labeling/label_sensor_windows.py `
   --gt-csv "tools/slip_detection/data/GT dry/groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape.csv" `
-  --sensor piezodisk `
   --window-size 20
 ```
 
-By default the output is written under `tools/slip_detection/data/Labeled dry/`.
+By default the output is written as
+`<condition>_N<window-size>.csv` under
+`tools/slip_detection/data/Labeled dry/`.
 Sensor readings and normalized timestamps are flattened into columns such as
 `value_sample_0000` and `timestamp_ms_sample_0000`; the `label` column is
 numeric: slip `1`, no-slip `0`, ambiguous/unknown `-1`.
@@ -117,10 +119,11 @@ Detection is split into three scripts under `scripts/detection/`:
    trial-level train/test split. Unknown (`-1`) training rows are marked
    `excluded_unknown` in the prepared CSV; unknown rows in held-out test trials
    remain available for predictions.
-2. `train_detection.py` fits the logistic-regression classifier on the cleaned
-   training rows and saves a reusable model artifact.
-3. `test_detection.py` loads the trained model, evaluates it on the held-out
-   trials, and writes predictions, metrics, and the detection plot.
+2. `train_detection.py` fits the configured time-domain logistic-regression
+   model and the optional spectral-power classifier, saving reusable model
+   artifacts.
+3. `test_detection.py` evaluates the threshold detector and trained models on
+   the held-out trials, then writes predictions, metrics, and a comparison plot.
 
 The test stage compares the trained classifier with a configurable threshold
 detector over an aggregate window feature. The default is centered RMS
@@ -130,14 +133,29 @@ feature values are averaged. Scores at or below the no-slip threshold are
 no-slip; scores at or above the slip threshold are slip; scores between them
 are ambiguous.
 
+The spectral-power model is a separate logistic-regression classifier trained
+on each channel's power in the configured frequency bands. The
+`detection.train.spectral_power` config controls its sample rate, window
+function, mean removal, log transform, power floor, bands, and logistic
+regression `C`, `max_iter`, and `class_weight`. The default sample rate is
+2000 Hz for the configured piezodisk capture; set it to `null` to infer it from
+the window timestamps when using a different sensor/rate. Band upper bounds
+are exclusive except at Nyquist. The default 20-sample window has 100 Hz FFT
+bin spacing at 2000 Hz, so tune bands with that resolution in mind. The
+spectral model is enabled by default and can be disabled with
+`"enabled": false`.
+
 The evaluation holds out whole trials (default 20%) so windows from a trial
-cannot leak between training and test. Both methods are evaluated on the same
-held-out, known-label windows. Unknown windows in held-out trials still receive
-predictions, but are excluded from known-label metrics. Results include a
-prediction CSV, JSON metrics report, and PNG plot under
+cannot leak between training and test. All enabled detectors are evaluated on
+the same held-out, known-label windows. Unknown windows in held-out trials
+still receive predictions, but are excluded from known-label metrics. Results
+include a prediction CSV, JSON metrics report, and PNG plot under
 `tools/slip_detection/data/Detection results/`. The clean stage also writes the
-prepared feature CSV and split manifest; training writes a reusable `joblib`
-model and training summary.
+prepared feature CSV and split manifest; training writes reusable `joblib`
+models and training summaries. Logistic-regression training-loss plots are
+saved per model under `tools/slip_detection/data/Detection results/training_loss_plots/`.
+Each plot shows the regularized logistic loss over L-BFGS iterations using the
+same standardized training features and classifier settings.
 
 Install the detector dependencies into the project environment:
 
@@ -147,18 +165,22 @@ Install the detector dependencies into the project environment:
 
 Run a single step directly when tuning or rerunning the detector:
 
+Use the configured pipeline (`main.py`) when preparing/training the spectral
+model; it applies the `detection.train.spectral_power` settings to the
+prepared feature data and evaluates the third model.
+
 ```powershell
 .\.venv\Scripts\python.exe tools\slip_detection\scripts\detection\clean_detection_data.py `
-  --input "tools\slip_detection\data\Labeled dry\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20.csv" `
+  --input "tools\slip_detection\data\Labeled dry\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20.csv" `
   --test-size 0.2 --random-state 42
 .\.venv\Scripts\python.exe tools\slip_detection\scripts\detection\train_detection.py `
-  --prepared-data "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_prepared.csv" `
-  --manifest "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_manifest.json" `
+  --prepared-data "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20_detection_prepared.csv" `
+  --manifest "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20_detection_manifest.json" `
   --max-iter 2000 --random-state 42
 .\.venv\Scripts\python.exe tools\slip_detection\scripts\detection\test_detection.py `
-  --prepared-data "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_prepared.csv" `
-  --manifest "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_manifest.json" `
-  --model "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_model.joblib" `
+  --prepared-data "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20_detection_prepared.csv" `
+  --manifest "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20_detection_manifest.json" `
+  --model "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20_detection_model.joblib" `
   --no-slip-threshold 0.1 --slip-threshold 0.5 --threshold-feature ac_rms
 ```
 
@@ -169,8 +191,9 @@ than silently falling back to a window-level split.
 
 ## Choose workflow stages and inspect windows
 
-`config.json` separates settings by purpose: `dataset` identifies the
-condition and sensor, `labeling` controls sensor window size and GT-to-window
+`config.json` separates settings by purpose: `dataset.condition` selects the
+condition-named GT and capture files, while the sensor block is detected from
+those capture files. `labeling` controls sensor window size and GT-to-window
 label rules, and `detection.train` / `detection.test` separate classifier
 training parameters from holdout and threshold-evaluation parameters. `paths`,
 `ground_truth`, and `plots` configure their respective stages. Its `run_steps`
@@ -178,6 +201,14 @@ list selects which stages to run: `generate_gt_dry`, `label_sensor_windows`,
 `plot_sensor_windows`, `prepare_detection_data`, `train_detection`, and
 `test_detection`. Paths in the config are relative to that file. Run the
 configured stages from the repository root or any other working directory:
+
+`detection.train.features` selects logistic-regression feature types across
+every sensor channel. Available types are `mean`, `rms`, `ac_rms`, `std`,
+`mean_abs_ac`, `peak_to_peak`, `min`, `max`, and `max_abs_ac`; remove entries
+to use fewer time-domain features. The threshold detector has its own feature
+setting under `detection.test.threshold_feature`. Changing spectral settings
+requires rerunning `prepare_detection_data`, `train_detection`, and
+`test_detection` so the prepared band-power columns and model stay in sync.
 
 ```powershell
 .\.venv\Scripts\python.exe tools\slip_detection\main.py
@@ -226,7 +257,7 @@ at zero. Alternatively, run the plotter directly on an existing labeled CSV:
 
 ```powershell
 python tools/slip_detection/scripts/labeling/plot_sensor_windows.py `
-  --input "tools/slip_detection/data/Labeled dry/example_piezodisk_N20.csv" `
+  --input "tools/slip_detection/data/Labeled dry/example_N20.csv" `
   --window 2:0 --window 5:18
 ```
 

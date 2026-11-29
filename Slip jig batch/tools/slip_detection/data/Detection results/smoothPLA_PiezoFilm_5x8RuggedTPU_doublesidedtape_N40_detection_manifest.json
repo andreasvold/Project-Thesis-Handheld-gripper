@@ -1,0 +1,217 @@
+{
+  "input_csv": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\data\\Labeled dry\\smoothPLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N40.csv",
+  "prepared_csv": "smoothPLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N40_detection_prepared.csv",
+  "feature_names": [
+    "value__ac_rms",
+    "value__max",
+    "value__max_abs_ac",
+    "value__mean",
+    "value__mean_abs_ac",
+    "value__min",
+    "value__peak_to_peak",
+    "value__rms",
+    "value__std"
+  ],
+  "spectral_feature_names": [
+    "value__spectral_power__0_50Hz",
+    "value__spectral_power__100_150Hz",
+    "value__spectral_power__150_200Hz",
+    "value__spectral_power__200_250Hz",
+    "value__spectral_power__250_300Hz",
+    "value__spectral_power__300_350Hz",
+    "value__spectral_power__350_400Hz",
+    "value__spectral_power__400_450Hz",
+    "value__spectral_power__450_500Hz",
+    "value__spectral_power__500_550Hz",
+    "value__spectral_power__50_100Hz",
+    "value__spectral_power__550_600Hz",
+    "value__spectral_power__600_650Hz",
+    "value__spectral_power__650_700Hz",
+    "value__spectral_power__700_750Hz",
+    "value__spectral_power__750_800Hz",
+    "value__spectral_power__800_850Hz",
+    "value__spectral_power__850_900Hz",
+    "value__spectral_power__900_950Hz",
+    "value__spectral_power__950_1000Hz"
+  ],
+  "spectral_power": {
+    "enabled": true,
+    "sample_rate_hz": 2000.0,
+    "window_function": "hann",
+    "remove_mean": true,
+    "log_transform": true,
+    "power_floor": 1e-20,
+    "bands": [
+      {
+        "name": "0_50Hz",
+        "low_hz": 0.0,
+        "high_hz": 50.0
+      },
+      {
+        "name": "50_100Hz",
+        "low_hz": 50.0,
+        "high_hz": 100.0
+      },
+      {
+        "name": "100_150Hz",
+        "low_hz": 100.0,
+        "high_hz": 150.0
+      },
+      {
+        "name": "150_200Hz",
+        "low_hz": 150.0,
+        "high_hz": 200.0
+      },
+      {
+        "name": "200_250Hz",
+        "low_hz": 200.0,
+        "high_hz": 250.0
+      },
+      {
+        "name": "250_300Hz",
+        "low_hz": 250.0,
+        "high_hz": 300.0
+      },
+      {
+        "name": "300_350Hz",
+        "low_hz": 300.0,
+        "high_hz": 350.0
+      },
+      {
+        "name": "350_400Hz",
+        "low_hz": 350.0,
+        "high_hz": 400.0
+      },
+      {
+        "name": "400_450Hz",
+        "low_hz": 400.0,
+        "high_hz": 450.0
+      },
+      {
+        "name": "450_500Hz",
+        "low_hz": 450.0,
+        "high_hz": 500.0
+      },
+      {
+        "name": "500_550Hz",
+        "low_hz": 500.0,
+        "high_hz": 550.0
+      },
+      {
+        "name": "550_600Hz",
+        "low_hz": 550.0,
+        "high_hz": 600.0
+      },
+      {
+        "name": "600_650Hz",
+        "low_hz": 600.0,
+        "high_hz": 650.0
+      },
+      {
+        "name": "650_700Hz",
+        "low_hz": 650.0,
+        "high_hz": 700.0
+      },
+      {
+        "name": "700_750Hz",
+        "low_hz": 700.0,
+        "high_hz": 750.0
+      },
+      {
+        "name": "750_800Hz",
+        "low_hz": 750.0,
+        "high_hz": 800.0
+      },
+      {
+        "name": "800_850Hz",
+        "low_hz": 800.0,
+        "high_hz": 850.0
+      },
+      {
+        "name": "850_900Hz",
+        "low_hz": 850.0,
+        "high_hz": 900.0
+      },
+      {
+        "name": "900_950Hz",
+        "low_hz": 900.0,
+        "high_hz": 950.0
+      },
+      {
+        "name": "950_1000Hz",
+        "low_hz": 950.0,
+        "high_hz": 1000.0
+      }
+    ],
+    "logistic_regression": {
+      "C": 1.0,
+      "max_iter": 5000,
+      "class_weight": null
+    }
+  },
+  "channel_names": [
+    "value"
+  ],
+  "threshold_features": [
+    "rms",
+    "ac_rms",
+    "std",
+    "mean_abs_ac",
+    "peak_to_peak",
+    "max_abs_ac"
+  ],
+  "metadata_fields": [
+    "trial",
+    "window_index",
+    "sensor",
+    "window_size",
+    "first_sensor_index",
+    "last_sensor_index",
+    "start_time_ms",
+    "end_time_ms",
+    "gt_rows_inside",
+    "gt_overlap_ms",
+    "slip_overlap_fraction",
+    "no_slip_overlap_fraction",
+    "slip_overlap_threshold",
+    "no_slip_overlap_threshold",
+    "inside_gt_label",
+    "next_future_gt_label",
+    "gt_frame_count",
+    "gt_unknown_frame_count",
+    "gt_unknown_frames_discarded",
+    "gt_interval_count_all_frames",
+    "gt_interval_count_known_frames_only",
+    "gt_mean_interval_ms_all_frames",
+    "gt_mean_interval_ms_known_frames_only",
+    "label_method"
+  ],
+  "split": {
+    "strategy": "GroupShuffleSplit by trial",
+    "test_size": 0.2,
+    "random_state": 42,
+    "train_trials": [
+      1,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      10
+    ],
+    "test_trials": [
+      2,
+      9
+    ]
+  },
+  "window_counts": {
+    "total": 2500,
+    "train": 2000,
+    "test": 500,
+    "known_train": 1884,
+    "known_test": 474,
+    "unknown_train_excluded": 116,
+    "unknown_test_retained": 26
+  }
+}

@@ -6,9 +6,15 @@ import json
 from pathlib import Path
 from typing import Any, Dict, Set
 
-from scripts.detection.clean_detection_data import prepare_data
+from scripts.detection.clean_detection_data import (
+    prepare_data,
+    validate_spectral_power_config,
+)
 from scripts.detection.test_detection import run_test
-from scripts.detection.train_detection import train_model
+from scripts.detection.train_detection import (
+    train_model,
+    train_spectral_power_model,
+)
 from scripts.ground_truth.generate_gt_dry import generate as generate_ground_truth
 from scripts.labeling.label_sensor_windows import generate as generate_labeled_windows
 from scripts.labeling.plot_sensor_windows import generate_plots
@@ -29,7 +35,7 @@ STAGE_DESCRIPTIONS = {
     "label_sensor_windows": "Label sensor windows",
     "plot_sensor_windows": "Create sensor-window review plots",
     "prepare_detection_data": "Extract features and exclude unknown training labels",
-    "train_detection": "Train the slip detector",
+    "train_detection": "Train the configured slip detector models",
     "test_detection": "Evaluate detectors and create the results plot",
 }
 
@@ -84,6 +90,7 @@ def validate_inputs(
     prepared_csv: Path | None = None,
     manifest_path: Path | None = None,
     model_path: Path | None = None,
+    spectral_model_path: Path | None = None,
 ) -> None:
     missing = []
 
@@ -153,6 +160,18 @@ def validate_inputs(
             "(select train_detection or provide this file)"
         )
 
+    if (
+        "test_detection" in selected_steps
+        and "train_detection" not in selected_steps
+        and spectral_model_path is not None
+        and not spectral_model_path.is_file()
+    ):
+        missing.append(
+            f"trained spectral-power model required by test_detection: "
+            f"{spectral_model_path} "
+            "(select train_detection or provide this file)"
+        )
+
     if missing:
         details = "\n".join(f"  - {item}" for item in missing)
         raise ValueError(f"missing input data for selected stages:\n{details}")
@@ -170,6 +189,32 @@ def run_pipeline(config_path: Path) -> None:
     detection_train = _section(detection, "train")
     detection_test = _section(detection, "test")
     plots = _section(config, "plots")
+    spectral_power_config = detection_train.get("spectral_power")
+    if spectral_power_config is not None and not isinstance(
+        spectral_power_config, dict
+    ):
+        raise ValueError("detection.train.spectral_power must be an object")
+    spectral_power_enabled = (
+        bool(spectral_power_config.get("enabled", True))
+        if spectral_power_config is not None
+        else False
+    )
+    if spectral_power_config is not None and not isinstance(
+        spectral_power_config.get("enabled", True), bool
+    ):
+        raise ValueError("detection.train.spectral_power.enabled must be a boolean")
+    logistic_regression_features = detection_train.get("features")
+    if logistic_regression_features is not None and (
+        not isinstance(logistic_regression_features, list)
+        or not logistic_regression_features
+        or any(
+            not isinstance(feature, str) or not feature
+            for feature in logistic_regression_features
+        )
+    ):
+        raise ValueError(
+            "detection.train.features must be a non-empty list of feature names"
+        )
 
     captures_dir = _path(paths, "captures_dir", config_dir)
     gt_dir = _path(paths, "ground_truth_dir", config_dir)
@@ -178,11 +223,8 @@ def run_pipeline(config_path: Path) -> None:
     plots_dir = _path(paths, "plots_dir", config_dir)
 
     condition = dataset.get("condition")
-    sensor = dataset.get("sensor")
     if not isinstance(condition, str) or not condition:
         raise ValueError("dataset.condition must be a non-empty string")
-    if not isinstance(sensor, str) or not sensor:
-        raise ValueError("dataset.sensor must be a non-empty string")
     try:
         window_size = int(labeling["window_size"])
         expected_trials = int(ground_truth["expected_trials"])
@@ -230,11 +272,14 @@ def run_pipeline(config_path: Path) -> None:
             ) from error
 
     gt_csv = gt_dir / f"{condition}.csv"
-    labeled_csv = labeled_dir / f"{condition}_{sensor}_N{window_size}.csv"
+    labeled_csv = labeled_dir / f"{condition}_N{window_size}.csv"
     detection_prefix = f"{labeled_csv.stem}_detection"
     prepared_csv = detection_dir / f"{detection_prefix}_prepared.csv"
     manifest_path = detection_dir / f"{detection_prefix}_manifest.json"
     model_path = detection_dir / f"{detection_prefix}_model.joblib"
+    spectral_model_path = (
+        detection_dir / f"{detection_prefix}_spectral_power_model.joblib"
+    )
     validate_inputs(
         selected_steps,
         captures_dir,
@@ -243,7 +288,45 @@ def run_pipeline(config_path: Path) -> None:
         prepared_csv,
         manifest_path,
         model_path,
+        spectral_model_path if spectral_power_enabled else None,
     )
+    if (
+        spectral_power_enabled
+        and "train_detection" in selected_steps
+        and "prepare_detection_data" not in selected_steps
+    ):
+        try:
+            prepared_manifest = json.loads(
+                manifest_path.read_text(encoding="utf-8")
+            )
+        except (OSError, json.JSONDecodeError) as error:
+            raise ValueError(
+                f"cannot read prepared-data manifest {manifest_path}: {error}"
+            ) from error
+        current_spectral_settings = validate_spectral_power_config(
+            spectral_power_config
+        )
+        prepared_spectral_settings = (
+            prepared_manifest.get("spectral_power")
+            if isinstance(prepared_manifest, dict)
+            else None
+        )
+        extraction_settings = (
+            "sample_rate_hz",
+            "window_function",
+            "remove_mean",
+            "log_transform",
+            "power_floor",
+            "bands",
+        )
+        if not isinstance(prepared_spectral_settings, dict) or any(
+            prepared_spectral_settings.get(key) != current_spectral_settings[key]
+            for key in extraction_settings
+        ):
+            raise ValueError(
+                "spectral-power settings differ from the prepared data; "
+                "select prepare_detection_data before training"
+            )
 
     print(
         "Selected stages: "
@@ -266,7 +349,7 @@ def run_pipeline(config_path: Path) -> None:
             generate_labeled_windows(
                 gt_csv,
                 captures_dir,
-                sensor,
+                None,
                 window_size,
                 labeled_csv,
                 slip_overlap_threshold,
@@ -279,6 +362,7 @@ def run_pipeline(config_path: Path) -> None:
                 detection_dir,
                 test_size,
                 random_state,
+                spectral_power_config if spectral_power_enabled else None,
             )
         elif stage == "train_detection":
             train_model(
@@ -287,7 +371,34 @@ def run_pipeline(config_path: Path) -> None:
                 detection_dir,
                 logistic_regression_max_iter,
                 logistic_regression_random_state,
+                logistic_regression_features,
             )
+            if spectral_power_enabled:
+                classifier_config = spectral_power_config.get(
+                    "logistic_regression", {}
+                )
+                if not isinstance(classifier_config, dict):
+                    raise ValueError(
+                        "detection.train.spectral_power.logistic_regression "
+                        "must be an object"
+                    )
+                try:
+                    spectral_max_iter = int(classifier_config.get("max_iter", 5000))
+                    spectral_c = float(classifier_config.get("C", 1.0))
+                except (TypeError, ValueError) as error:
+                    raise ValueError(
+                        "invalid spectral-power logistic-regression settings"
+                    ) from error
+                spectral_class_weight = classifier_config.get("class_weight")
+                train_spectral_power_model(
+                    prepared_csv,
+                    manifest_path,
+                    detection_dir,
+                    spectral_max_iter,
+                    logistic_regression_random_state,
+                    spectral_c,
+                    spectral_class_weight,
+                )
         elif stage == "test_detection":
             run_test(
                 prepared_csv,
@@ -297,6 +408,7 @@ def run_pipeline(config_path: Path) -> None:
                 no_slip_feature_threshold,
                 slip_feature_threshold,
                 threshold_feature,
+                spectral_model_path if spectral_power_enabled else None,
             )
         elif stage == "plot_sensor_windows":
             generate_plots(

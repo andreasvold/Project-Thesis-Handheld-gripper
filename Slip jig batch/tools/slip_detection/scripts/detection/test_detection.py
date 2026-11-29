@@ -115,15 +115,20 @@ def _write_detection_plot(
     logistic_metrics = logistic_config["metrics"]
     metric_names = ("accuracy", "precision_slip", "recall_slip", "f1_slip", "prediction_coverage")
     metric_labels = ("Accuracy", "Precision", "Recall", "F1", "Coverage")
-    methods = (
+    methods = [
         ("Threshold", threshold_metrics),
         ("Logistic regression", logistic_metrics),
-    )
+    ]
+    spectral_config = summary.get("spectral_power_model")
+    if spectral_config is not None:
+        methods.append(
+            ("Logistic regression spectral power", spectral_config["metrics"])
+        )
     confusion_key = "confusion_matrix_true_rows_0_1_pred_columns_0_1_minus1"
     predicted_labels = ("No-slip", "Slip", "Ambiguous")
     true_labels = ("No-slip", "Slip")
 
-    figure = plt.figure(figsize=(14, 8))
+    figure = plt.figure(figsize=(6 * len(methods) + 2, 8))
     layout = figure.add_gridspec(
         2,
         1,
@@ -275,6 +280,15 @@ def _write_detection_plot(
             f"{logistic_config['training_label_count']}/"
             f"{logistic_config['test_label_count']}"
         ),
+        *(
+            [
+                f"Spectral power logistic model: "
+                f"{len(spectral_config['feature_names'])} band features; "
+                f"{spectral_config['window_function']} window"
+            ]
+            if spectral_config is not None
+            else []
+        ),
         (
             f"Excluded unknown (-1): {timing['unknown_labeled_window_count']} "
             f"total; GT inside 0={unknown_by_gt_count['0']}, "
@@ -286,10 +300,16 @@ def _write_detection_plot(
     add_summary_panel(detection_axis, "DETECTION", detection_lines)
 
     chart_layout = layout[1].subgridspec(
-        1, 3, width_ratios=(1, 1, 1.08), wspace=0.45
+        1,
+        len(methods) + 1,
+        width_ratios=tuple([1] * len(methods) + [1.2]),
+        wspace=0.45,
     )
-    axes = [figure.add_subplot(chart_layout[0, index]) for index in range(3)]
-    for axis, (method_name, metrics) in zip(axes[:2], methods):
+    axes = [
+        figure.add_subplot(chart_layout[0, index])
+        for index in range(len(methods) + 1)
+    ]
+    for axis, (method_name, metrics) in zip(axes, methods):
         matrix = metrics[confusion_key]
         image = axis.imshow(matrix, cmap="Blues", vmin=0)
         axis.set_title(method_name, fontsize=12)
@@ -304,10 +324,14 @@ def _write_detection_plot(
                 axis.text(column_index, row_index, str(count), ha="center", va="center", color=color)
         figure.colorbar(image, ax=axis, fraction=0.046, pad=0.04)
 
-    metric_axis = axes[2]
+    metric_axis = axes[-1]
     positions = list(range(len(metric_names)))
-    bar_width = 0.36
-    for offset, (method_name, metrics) in zip((-bar_width / 2, bar_width / 2), methods):
+    bar_width = 0.8 / len(methods)
+    offsets = [
+        (index - (len(methods) - 1) / 2) * bar_width
+        for index in range(len(methods))
+    ]
+    for offset, (method_name, metrics) in zip(offsets, methods):
         values = [metrics[name] for name in metric_names]
         metric_axis.bar(
             [position + offset for position in positions],
@@ -316,13 +340,14 @@ def _write_detection_plot(
             label=method_name,
         )
     metric_axis.set_title(
-        "Held-out test metrics\n(blue: threshold, orange: logistic regression)",
+        "Held-out test metrics",
         fontsize=11,
     )
     metric_axis.set_ylabel("Score")
     metric_axis.set_ylim(0, 1)
     metric_axis.yaxis.set_major_formatter(PercentFormatter(1.0))
     metric_axis.set_xticks(positions, metric_labels, rotation=25, ha="right")
+    metric_axis.legend(loc="lower right", fontsize=8)
     figure.suptitle("Slip detection evaluation", y=0.99)
     figure.savefig(path, dpi=160, bbox_inches="tight")
     plt.close(figure)
@@ -336,6 +361,7 @@ def run_test(
     no_slip_threshold: float,
     slip_threshold: float,
     threshold_feature: str,
+    spectral_model_path: Path | None = None,
 ) -> Tuple[Path, Path]:
     if not prepared_path.is_file():
         raise ValueError(f"prepared dataset not found: {prepared_path}")
@@ -343,6 +369,8 @@ def run_test(
         raise ValueError(f"prepared-data manifest not found: {manifest_path}")
     if not model_path.is_file():
         raise ValueError(f"trained model not found: {model_path}")
+    if spectral_model_path is not None and not spectral_model_path.is_file():
+        raise ValueError(f"trained spectral-power model not found: {spectral_model_path}")
     if threshold_feature not in THRESHOLD_FEATURES:
         raise ValueError(f"threshold feature must be one of {THRESHOLD_FEATURES}")
     if not (math.isfinite(no_slip_threshold) and math.isfinite(slip_threshold)):
@@ -355,9 +383,14 @@ def run_test(
     except json.JSONDecodeError as error:
         raise ValueError(f"invalid prepared-data manifest {manifest_path}: {error}") from error
     feature_names = manifest.get("feature_names")
+    spectral_feature_names = manifest.get("spectral_feature_names", [])
     channels = manifest.get("channel_names")
     split = manifest.get("split")
-    if not isinstance(feature_names, list) or not feature_names:
+    if (
+        not isinstance(feature_names, list)
+        or not feature_names
+        or any(not isinstance(name, str) or not name for name in feature_names)
+    ):
         raise ValueError(f"{manifest_path}: feature_names must be a non-empty list")
     if (
         not isinstance(channels, list)
@@ -368,7 +401,57 @@ def run_test(
         or not manifest["input_csv"]
     ):
         raise ValueError(f"{manifest_path}: missing channels or split metadata")
+    if not isinstance(spectral_feature_names, list) or any(
+        not isinstance(name, str) or not name for name in spectral_feature_names
+    ):
+        raise ValueError(
+            f"{manifest_path}: spectral_feature_names must be a list of names"
+        )
+    if spectral_model_path is not None and not spectral_feature_names:
+        raise ValueError(
+            f"{manifest_path}: no spectral features available for the requested model"
+        )
+    spectral_settings = manifest.get("spectral_power")
+    if spectral_model_path is not None and (
+        not isinstance(spectral_settings, dict)
+        or not spectral_settings.get("enabled")
+    ):
+        raise ValueError(
+            f"{manifest_path}: spectral-power settings are missing or disabled"
+        )
     input_path = Path(manifest["input_csv"])
+    training_summary_path = model_path.with_name(
+        f"{input_path.stem}_detection_training.json"
+    )
+    logistic_feature_names = feature_names
+    if training_summary_path.is_file():
+        try:
+            training_summary = json.loads(
+                training_summary_path.read_text(encoding="utf-8")
+            )
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                f"invalid training summary {training_summary_path}: {error}"
+            ) from error
+        selected_features = training_summary.get("feature_names")
+        if (
+            not isinstance(selected_features, list)
+            or not selected_features
+            or any(
+                not isinstance(name, str) or not name
+                for name in selected_features
+            )
+        ):
+            raise ValueError(
+                f"{training_summary_path}: feature_names must be a non-empty list"
+            )
+        if len(selected_features) != len(set(selected_features)) or not set(
+            selected_features
+        ).issubset(feature_names):
+            raise ValueError(
+                f"{training_summary_path}: features do not match the prepared manifest"
+            )
+        logistic_feature_names = selected_features
     train_trials = split["train_trials"]
     test_trials = set(split["test_trials"])
     rows = []
@@ -386,6 +469,10 @@ def run_test(
                 features = {
                     name: float(source_row[name]) for name in feature_names
                 }
+                spectral_features = {
+                    name: float(source_row[name])
+                    for name in spectral_feature_names
+                }
                 threshold_features = {
                     name: float(source_row[f"threshold_{name}"])
                     for name in THRESHOLD_FEATURES
@@ -400,6 +487,12 @@ def run_test(
                 raise ValueError(f"{prepared_path}:{line_number}: invalid split")
             if any(not math.isfinite(value) for value in features.values()):
                 raise ValueError(f"{prepared_path}:{line_number}: non-finite feature")
+            if any(
+                not math.isfinite(value) for value in spectral_features.values()
+            ):
+                raise ValueError(
+                    f"{prepared_path}:{line_number}: non-finite spectral feature"
+                )
             rows.append(
                 {
                     "trial": trial,
@@ -410,6 +503,7 @@ def run_test(
                         name: source_row.get(name, "") for name in OUTPUT_METADATA
                     },
                     "features": features,
+                    "spectral_features": spectral_features,
                     "threshold_features": threshold_features,
                 }
             )
@@ -426,13 +520,64 @@ def run_test(
 
     model = joblib.load(model_path)
     class_index = list(model.classes_).index(1)
+    train_features = [
+        [row["features"][name] for name in logistic_feature_names]
+        for row in known_train_rows
+    ]
+    logistic_training_accuracy = accuracy_score(
+        [row["label"] for row in known_train_rows],
+        model.predict(train_features).tolist(),
+    )
     test_features = [
-        [row["features"][name] for name in feature_names] for row in test_rows
+        [row["features"][name] for name in logistic_feature_names]
+        for row in test_rows
     ]
     all_test_predictions = model.predict(test_features).tolist()
     all_test_probabilities = (
         model.predict_proba(test_features)[:, class_index].tolist()
     )
+    spectral_predictions_by_key = {}
+    spectral_metrics = None
+    spectral_training_accuracy = None
+    if spectral_model_path is not None:
+        spectral_model = joblib.load(spectral_model_path)
+        spectral_train_features = [
+            [row["spectral_features"][name] for name in spectral_feature_names]
+            for row in known_train_rows
+        ]
+        spectral_training_accuracy = accuracy_score(
+            [row["label"] for row in known_train_rows],
+            spectral_model.predict(spectral_train_features).tolist(),
+        )
+        spectral_test_features = [
+            [row["spectral_features"][name] for name in spectral_feature_names]
+            for row in test_rows
+        ]
+        spectral_class_index = list(spectral_model.classes_).index(1)
+        spectral_predictions = spectral_model.predict(spectral_test_features).tolist()
+        spectral_probabilities = (
+            spectral_model.predict_proba(spectral_test_features)[
+                :, spectral_class_index
+            ].tolist()
+        )
+        spectral_predictions_by_key = {
+            (row["trial"], row["window_index"]): (
+                int(prediction),
+                float(probability),
+            )
+            for row, prediction, probability in zip(
+                test_rows, spectral_predictions, spectral_probabilities
+            )
+        }
+        spectral_metrics = _metrics(
+            [row["label"] for row in known_test_rows],
+            [
+                spectral_predictions_by_key[
+                    (row["trial"], row["window_index"])
+                ][0]
+                for row in known_test_rows
+            ],
+        )
     predictions_by_key = {
         (row["trial"], row["window_index"]): (int(prediction), float(probability))
         for row, prediction, probability in zip(
@@ -479,6 +624,15 @@ def run_test(
             "logistic_probability_slip",
         ]
         + feature_names
+        + spectral_feature_names
+        + (
+            [
+                "spectral_power_prediction",
+                "spectral_power_probability_slip",
+            ]
+            if spectral_model_path is not None
+            else []
+        )
     )
     with predictions_path.open("w", encoding="utf-8", newline="") as output:
         writer = csv.DictWriter(output, fieldnames=prediction_fields)
@@ -499,7 +653,15 @@ def run_test(
                 "logistic_prediction": logistic_prediction,
                 "logistic_probability_slip": logistic_probability,
             }
+            if spectral_model_path is not None:
+                (
+                    result["spectral_power_prediction"],
+                    result["spectral_power_probability_slip"],
+                ) = spectral_predictions_by_key[
+                    (row["trial"], row["window_index"])
+                ]
             result.update(row["features"])
+            result.update(row["spectral_features"])
             writer.writerow(result)
 
     no_gt_inside_rows = [
@@ -877,22 +1039,45 @@ def run_test(
             "metrics_on_known_test_windows": threshold_metrics,
         },
         "logistic_regression": {
-            "features": feature_names,
+            "features": logistic_feature_names,
             "standardized": True,
             "regularization": "L2 (scikit-learn default)",
             "training_label_count": len(known_train_rows),
             "test_label_count": len(known_test_rows),
             "ambiguous_rows_excluded_from_fit_and_metrics": True,
+            "training_accuracy": logistic_training_accuracy,
             "metrics": logistic_metrics,
         },
         "split": split,
         "predictions_csv": predictions_path.name,
         "plot_png": plot_path.name,
     }
+    if spectral_model_path is not None:
+        summary["spectral_power_model"] = {
+            "algorithm": "standardized logistic regression on spectral band power",
+            "feature_names": spectral_feature_names,
+            "window_function": spectral_settings.get("window_function"),
+            "sample_rate_hz": spectral_settings.get("sample_rate_hz"),
+            "bands": spectral_settings.get("bands"),
+            "metrics": spectral_metrics,
+            "training_label_count": len(known_train_rows),
+            "test_label_count": len(known_test_rows),
+            "ambiguous_rows_excluded_from_fit_and_metrics": True,
+            "training_accuracy": spectral_training_accuracy,
+        }
     _write_detection_plot(plot_path, summary)
     metrics_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"Threshold metrics: {threshold_metrics}")
-    print(f"Logistic regression metrics: {logistic_metrics}")
+    print(
+        f"Logistic regression training accuracy: {logistic_training_accuracy:.3f}; "
+        f"held-out test metrics: {logistic_metrics}"
+    )
+    if spectral_metrics is not None:
+        print(
+            f"Logistic regression spectral power training accuracy: "
+            f"{spectral_training_accuracy:.3f}; "
+            f"held-out test metrics: {spectral_metrics}"
+        )
     print(f"Wrote {predictions_path}, {metrics_path}, and {plot_path}")
     return predictions_path, metrics_path
 
@@ -902,6 +1087,7 @@ def main() -> None:
     parser.add_argument("--prepared-data", required=True, type=Path)
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--model", required=True, type=Path)
+    parser.add_argument("--spectral-model", type=Path)
     parser.add_argument(
         "--no-slip-threshold",
         type=float,
@@ -936,6 +1122,7 @@ def main() -> None:
             args.no_slip_threshold,
             args.slip_threshold,
             args.threshold_feature,
+            args.spectral_model,
         )
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(2, f"error: {error}\n")

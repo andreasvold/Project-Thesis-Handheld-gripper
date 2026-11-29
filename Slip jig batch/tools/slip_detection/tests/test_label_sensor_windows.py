@@ -1,4 +1,6 @@
+import csv
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -6,12 +8,81 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "labeli
 from label_sensor_windows import (
     GroundTruthFrame,
     _ground_truth_timing_statistics,
+    _detect_sensor_name,
+    generate,
     label_window,
     parse_label,
+    read_sensor_block,
 )
 
 
 class SensorWindowLabelTests(unittest.TestCase):
+    def test_generate_infers_sensor_from_capture_and_records_it(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            captures = root / "captures"
+            captures.mkdir()
+            (root / "condition.csv").write_text(
+                "trial,frame_index,time_ms,label\n"
+                "1,0,0,no_slip\n"
+                "1,1,1,slip\n",
+                encoding="utf-8",
+            )
+            (captures / "Mov1_condition.txt").write_text(
+                "#SENSOR piezo samples=4\n"
+                "t_us,value\n"
+                "0,1.0\n"
+                "500,2.0\n"
+                "1000,3.0\n"
+                "1500,4.0\n"
+                "#END\n"
+                "#SENSOR aruco samples=1\n"
+                "t_ms,x\n"
+                "1,3\n"
+                "#END\n",
+                encoding="utf-8",
+            )
+            output_path = root / "condition_N2.csv"
+
+            row_count = generate(
+                root / "condition.csv",
+                captures,
+                None,
+                2,
+                output_path,
+                0.5,
+                0.98,
+            )
+
+            with output_path.open(encoding="utf-8", newline="") as output:
+                rows = list(csv.DictReader(output))
+
+        self.assertEqual(row_count, 2)
+        self.assertEqual([row["sensor"] for row in rows], ["piezo", "piezo"])
+
+    def test_sensor_block_is_detected_without_config_and_ignores_aruco(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            capture_path = Path(temporary_directory) / "capture.txt"
+            capture_path.write_text(
+                "#SENSOR piezo samples=2\n"
+                "t_us,value\n"
+                "0,1.5\n"
+                "1000,2.5\n"
+                "#END\n"
+                "#SENSOR aruco samples=1\n"
+                "t_ms,x\n"
+                "1,3\n"
+                "#END\n",
+                encoding="utf-8",
+            )
+
+            sensor_name = _detect_sensor_name(capture_path)
+            channels, samples = read_sensor_block(capture_path)
+
+        self.assertEqual(sensor_name, "piezo")
+        self.assertEqual(channels, ["value"])
+        self.assertEqual([sample.values for sample in samples], [(1.5,), (2.5,)])
+
     def test_unknown_gt_frames_are_counted_but_not_discarded(self):
         statistics = _ground_truth_timing_statistics(
             {

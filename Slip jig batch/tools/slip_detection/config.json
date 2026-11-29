@@ -17,26 +17,68 @@
   "ground_truth": {
     "sigma_multiplier": 3.0,
     "expected_trials": 10,
-    "threshold_dx_per_ms": null
+    "threshold_dx_per_ms": 0.001
   },
   "dataset": {
-    "condition": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape",
-    "sensor": "piezodisk"
+    "condition": "smoothPLA_PiezoFilm_5x8RuggedTPU_doublesidedtape"
   },
   "labeling": {
-    "window_size": 20,
+    "window_size": 100,
     "slip_overlap_threshold": 0.99,
     "no_slip_overlap_threshold": 0.99,
     "no_gt_inside_method": "next_future_gt"
   },
   "detection": {
     "train": {
-      "logistic_regression_max_iter": 2000,
-      "random_state": 42
+      "logistic_regression_max_iter": 1000,
+      "random_state": 42,
+      "features": [
+         "rms",
+        "ac_rms",
+         "std",
+    "mean_abs_ac",
+    "peak_to_peak",
+    "max_abs_ac"
+      ],
+      "spectral_power": {
+        "enabled": true,
+        "sample_rate_hz": 2000,
+        "window_function": "hann",
+        "remove_mean": true,
+        "log_transform": true,
+        "power_floor": 1e-20,
+        "bands": [
+          { "name": "0_50Hz", "low_hz": 0, "high_hz": 50 },
+          { "name": "50_100Hz", "low_hz": 50, "high_hz": 100 },
+          { "name": "100_150Hz", "low_hz": 100, "high_hz": 150 },
+          { "name": "150_200Hz", "low_hz": 150, "high_hz": 200 },
+          { "name": "200_250Hz", "low_hz": 200, "high_hz": 250 },
+          { "name": "250_300Hz", "low_hz": 250, "high_hz": 300 },
+          { "name": "300_350Hz", "low_hz": 300, "high_hz": 350 },
+          { "name": "350_400Hz", "low_hz": 350, "high_hz": 400 },
+          { "name": "400_450Hz", "low_hz": 400, "high_hz": 450 },
+          { "name": "450_500Hz", "low_hz": 450, "high_hz": 500 },
+          { "name": "500_550Hz", "low_hz": 500, "high_hz": 550 },
+          { "name": "550_600Hz", "low_hz": 550, "high_hz": 600 },
+          { "name": "600_650Hz", "low_hz": 600, "high_hz": 650 },
+          { "name": "650_700Hz", "low_hz": 650, "high_hz": 700 },
+          { "name": "700_750Hz", "low_hz": 700, "high_hz": 750 },
+          { "name": "750_800Hz", "low_hz": 750, "high_hz": 800 },
+          { "name": "800_850Hz", "low_hz": 800, "high_hz": 850 },
+          { "name": "850_900Hz", "low_hz": 850, "high_hz": 900 },
+          { "name": "900_950Hz", "low_hz": 900, "high_hz": 950 },
+          { "name": "950_1000Hz", "low_hz": 950, "high_hz": 1000 }
+        ],
+        "logistic_regression": {
+          "C": 1.0,
+          "max_iter": 5000,
+          "class_weight": null
+        }
+      }
     },
     "test": {
-      "no_slip_feature_threshold": 0.4,
-      "slip_feature_threshold": 0.5,
+      "no_slip_feature_threshold": 5,
+      "slip_feature_threshold": 10,
       "threshold_feature": "ac_rms",
       "test_size": 0.2,
       "random_state": 42

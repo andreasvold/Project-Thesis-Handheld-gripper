@@ -133,6 +133,20 @@ class SlipDetectionTests(unittest.TestCase):
                 threshold_feature="ac_rms",
                 test_size=0.33,
                 random_state=11,
+                feature_types=["ac_rms"],
+                spectral_power_config={
+                    "enabled": True,
+                    "sample_rate_hz": 10,
+                    "window_function": "rectangular",
+                    "bands": [
+                        {"name": "low", "low_hz": 0, "high_hz": 3},
+                        {"name": "high", "low_hz": 3, "high_hz": 5},
+                    ],
+                    "logistic_regression": {
+                        "C": 1.0,
+                        "max_iter": 5000,
+                    },
+                },
             )
 
             summary = json.loads(metrics_path.read_text(encoding="utf-8"))
@@ -140,15 +154,70 @@ class SlipDetectionTests(unittest.TestCase):
             manifest_path = output_dir / "windows_detection_manifest.json"
             model_path = output_dir / "windows_detection_model.joblib"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            training_summary = json.loads(
+                (output_dir / "windows_detection_training.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            spectral_training_summary = json.loads(
+                (
+                    output_dir
+                    / "windows_detection_spectral_power_training.json"
+                ).read_text(encoding="utf-8")
+            )
+            training_loss_plot = (
+                output_dir / training_summary["training_loss_plot"]
+            )
+            spectral_training_loss_plot = (
+                output_dir / spectral_training_summary["training_loss_plot"]
+            )
+            training_loss_plot_signature = training_loss_plot.read_bytes()[:8]
+            spectral_training_loss_plot_signature = (
+                spectral_training_loss_plot.read_bytes()[:8]
+            )
             with prepared_path.open(newline="", encoding="utf-8") as prepared:
                 prepared_rows = list(csv.DictReader(prepared))
             model_exists = model_path.is_file()
+            spectral_model_exists = (
+                output_dir / "windows_detection_spectral_power_model.joblib"
+            ).is_file()
             with predictions_path.open(newline="", encoding="utf-8") as generated:
                 predictions = list(csv.DictReader(generated))
             plot_path = output_dir / summary["plot_png"]
             plot_signature = plot_path.read_bytes()[:8]
 
         self.assertTrue(model_exists)
+        self.assertTrue(spectral_model_exists)
+        self.assertEqual(training_loss_plot.parent.name, "training_loss_plots")
+        self.assertEqual(
+            spectral_training_loss_plot.parent.name,
+            "training_loss_plots",
+        )
+        self.assertEqual(
+            training_loss_plot_signature,
+            b"\x89PNG\r\n\x1a\n",
+        )
+        self.assertEqual(
+            spectral_training_loss_plot_signature,
+            b"\x89PNG\r\n\x1a\n",
+        )
+        self.assertEqual(
+            spectral_training_summary["spectral_power_settings"]["bands"][0]["name"],
+            "low",
+        )
+        self.assertGreaterEqual(training_summary["training_accuracy"], 0.0)
+        self.assertLessEqual(training_summary["training_accuracy"], 1.0)
+        self.assertEqual(
+            summary["logistic_regression"]["training_accuracy"],
+            training_summary["training_accuracy"],
+        )
+        self.assertEqual(
+            summary["spectral_power_model"]["training_accuracy"],
+            spectral_training_summary["training_accuracy"],
+        )
+        self.assertIn("spectral_power_model", summary)
+        self.assertEqual(training_summary["feature_types"], ["ac_rms"])
+        self.assertEqual(training_summary["feature_names"], ["value__ac_rms"])
         self.assertEqual(
             manifest["window_counts"]["unknown_train_excluded"]
             + manifest["window_counts"]["unknown_test_retained"],
@@ -169,6 +238,13 @@ class SlipDetectionTests(unittest.TestCase):
         self.assertEqual(summary["split"]["strategy"], "GroupShuffleSplit by trial")
         self.assertEqual(len(summary["split"]["test_trials"]), 2)
         self.assertEqual(len(predictions), 10)
+        self.assertTrue(
+            all(
+                "spectral_power_prediction" in row
+                and "spectral_power_probability_slip" in row
+                for row in predictions
+            )
+        )
         self.assertEqual(summary["no_gt_inside_window_count"], 6)
         self.assertEqual(
             summary["no_gt_inside_method_counts"],

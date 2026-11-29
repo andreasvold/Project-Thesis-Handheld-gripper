@@ -137,8 +137,33 @@ def _ground_truth_timing_statistics(
     }
 
 
-def read_sensor_block(path: Path, sensor_name: str) -> Tuple[List[str], List[SensorSample]]:
+def _detect_sensor_name(path: Path) -> str:
+    sensor_names = []
+    with path.open("r", encoding="utf-8") as capture:
+        for raw_line in capture:
+            line = raw_line.strip()
+            if line.startswith("#SENSOR "):
+                sensor_name = line.split(maxsplit=2)[1]
+                if sensor_name.lower() != "aruco":
+                    sensor_names.append(sensor_name)
+    unique_sensor_names = list(dict.fromkeys(sensor_names))
+    if not unique_sensor_names:
+        raise ValueError(f"{path}: no sensor block found")
+    if len(unique_sensor_names) != 1:
+        raise ValueError(
+            f"{path}: multiple sensor blocks found "
+            f"({', '.join(unique_sensor_names)}); specify --sensor"
+        )
+    return unique_sensor_names[0]
+
+
+def read_sensor_block(
+    path: Path,
+    sensor_name: str | None = None,
+) -> Tuple[List[str], List[SensorSample]]:
     """Read one sensor block; timestamps are normalized to milliseconds."""
+    if sensor_name is None:
+        sensor_name = _detect_sensor_name(path)
     found = False
     in_sensor = False
     columns = None
@@ -355,7 +380,7 @@ def _validate_fraction(name: str, value: float) -> None:
 def generate(
     gt_csv: Path,
     capture_dir: Path,
-    sensor_name: str,
+    sensor_name: str | None,
     window_size: int,
     output_path: Path,
     slip_threshold: float,
@@ -375,6 +400,8 @@ def generate(
         raise ValueError(f"GT CSV not found: {gt_csv}")
     if not capture_dir.is_dir():
         raise ValueError(f"capture directory not found: {capture_dir}")
+    if sensor_name is not None and not sensor_name:
+        raise ValueError("sensor name must be non-empty when provided")
     if output_path.resolve() == gt_csv.resolve():
         raise ValueError("output path must not overwrite the GT CSV")
 
@@ -382,11 +409,24 @@ def generate(
     gt_timing_statistics = _ground_truth_timing_statistics(gt_trials)
     condition = gt_csv.stem
     prepared = {}
+    resolved_sensor_name = sensor_name
     for trial_number, frames in sorted(gt_trials.items()):
         capture_path = capture_dir / f"Mov{trial_number}_{condition}.txt"
         if not capture_path.is_file():
             raise ValueError(f"raw capture not found for trial {trial_number}: {capture_path}")
-        channel_names, samples = read_sensor_block(capture_path, sensor_name)
+        current_sensor_name = sensor_name or _detect_sensor_name(capture_path)
+        if resolved_sensor_name is None:
+            resolved_sensor_name = current_sensor_name
+        elif current_sensor_name != resolved_sensor_name:
+            raise ValueError(
+                f"sensor block differs between trials: expected "
+                f"{resolved_sensor_name!r}, found {current_sensor_name!r} "
+                f"in trial {trial_number}"
+            )
+        channel_names, samples = read_sensor_block(
+            capture_path,
+            current_sensor_name,
+        )
         prepared[trial_number] = (frames, channel_names, samples)
 
     channel_names = next(iter(prepared.values()))[1]
@@ -452,7 +492,7 @@ def generate(
                 row = {
                     "trial": trial_number,
                     "window_index": window_index,
-                    "sensor": sensor_name,
+                    "sensor": resolved_sensor_name,
                     "window_size": window_size,
                     "first_sensor_index": first_index,
                     "last_sensor_index": first_index + window_size - 1,
@@ -487,7 +527,10 @@ def generate(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gt-csv", required=True, type=Path, help="GT CSV for one condition")
-    parser.add_argument("--sensor", required=True, help="sensor block name from the raw capture")
+    parser.add_argument(
+        "--sensor",
+        help="optional sensor block override; otherwise detect it from each capture",
+    )
     parser.add_argument("--window-size", required=True, type=int, help="sensor readings per window")
     parser.add_argument(
         "--slip-threshold",
@@ -521,7 +564,7 @@ def main() -> None:
     args = parser.parse_args()
     output_path = args.output or (
         DEFAULT_OUTPUT_DIR
-        / f"{args.gt_csv.stem}_{args.sensor}_N{args.window_size}.csv"
+        / f"{args.gt_csv.stem}_N{args.window_size}.csv"
     )
     try:
         generate(
