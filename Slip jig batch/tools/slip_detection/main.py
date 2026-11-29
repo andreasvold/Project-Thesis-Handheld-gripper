@@ -6,15 +6,12 @@ import json
 from pathlib import Path
 from typing import Any, Dict, Set
 
-from generate_gt_dry import generate as generate_ground_truth
-from label_sensor_windows import generate as generate_labeled_windows
-from plot_sensor_windows import generate_plots
-
-
-def run_detection(*args):
-    from detect_slip import run_detection as detect
-
-    return detect(*args)
+from scripts.detection.clean_detection_data import prepare_data
+from scripts.detection.test_detection import run_test
+from scripts.detection.train_detection import train_model
+from scripts.ground_truth.generate_gt_dry import generate as generate_ground_truth
+from scripts.labeling.label_sensor_windows import generate as generate_labeled_windows
+from scripts.labeling.plot_sensor_windows import generate_plots
 
 
 HERE = Path(__file__).resolve().parent
@@ -23,13 +20,17 @@ STAGE_ORDER = (
     "generate_gt_dry",
     "label_sensor_windows",
     "plot_sensor_windows",
-    "detect_slip",
+    "prepare_detection_data",
+    "train_detection",
+    "test_detection",
 )
 STAGE_DESCRIPTIONS = {
     "generate_gt_dry": "Generate camera ground-truth labels",
     "label_sensor_windows": "Label sensor windows",
-    "detect_slip": "Run slip detection",
     "plot_sensor_windows": "Create sensor-window review plots",
+    "prepare_detection_data": "Extract features and exclude unknown training labels",
+    "train_detection": "Train the slip detector",
+    "test_detection": "Evaluate detectors and create the results plot",
 }
 
 
@@ -80,6 +81,9 @@ def validate_inputs(
     captures_dir: Path,
     gt_csv: Path,
     labeled_csv: Path,
+    prepared_csv: Path | None = None,
+    manifest_path: Path | None = None,
+    model_path: Path | None = None,
 ) -> None:
     missing = []
 
@@ -93,32 +97,60 @@ def validate_inputs(
             f"capture directory required by selected stages: {captures_dir}"
         )
 
-    if (
-        "label_sensor_windows" in selected_steps
-        and "generate_gt_dry" not in selected_steps
-        and not gt_csv.is_file()
-    ):
+    if "label_sensor_windows" in selected_steps and "generate_gt_dry" not in selected_steps and not gt_csv.is_file():
         missing.append(
             f"GT CSV required by label_sensor_windows: {gt_csv} "
             "(select generate_gt_dry or provide this file)"
         )
 
-    needs_labeled_csv = bool(
-        selected_steps.intersection({"detect_slip", "plot_sensor_windows"})
+    labeled_consumers = selected_steps.intersection(
+        {"prepare_detection_data", "plot_sensor_windows"}
     )
     if (
-        needs_labeled_csv
+        labeled_consumers
         and "label_sensor_windows" not in selected_steps
         and not labeled_csv.is_file()
     ):
         requested = " and ".join(
             step
-            for step in ("detect_slip", "plot_sensor_windows")
-            if step in selected_steps
+            for step in ("prepare_detection_data", "plot_sensor_windows")
+            if step in labeled_consumers
         )
         missing.append(
             f"labeled windows CSV required by {requested}: {labeled_csv} "
             "(select label_sensor_windows or provide this file)"
+        )
+
+    prepared_consumers = selected_steps.intersection(
+        {"train_detection", "test_detection"}
+    )
+    if (
+        prepared_consumers
+        and "prepare_detection_data" not in selected_steps
+    ):
+        missing_prepared = []
+        if prepared_csv is None or not prepared_csv.is_file():
+            missing_prepared.append(str(prepared_csv or "prepared detection CSV"))
+        if manifest_path is None or not manifest_path.is_file():
+            missing_prepared.append(str(manifest_path or "prepared-data manifest"))
+        if missing_prepared:
+            missing.append(
+                "prepared detection data required by "
+                + " and ".join(sorted(prepared_consumers))
+                + ": "
+                + ", ".join(missing_prepared)
+                + " (select prepare_detection_data or provide these files)"
+            )
+
+    if (
+        "test_detection" in selected_steps
+        and "train_detection" not in selected_steps
+        and (model_path is None or not model_path.is_file())
+    ):
+        missing.append(
+            f"trained detector required by test_detection: "
+            f"{model_path or 'trained model file'} "
+            "(select train_detection or provide this file)"
         )
 
     if missing:
@@ -135,6 +167,8 @@ def run_pipeline(config_path: Path) -> None:
     dataset = _section(config, "dataset")
     labeling = _section(config, "labeling")
     detection = _section(config, "detection")
+    detection_train = _section(detection, "train")
+    detection_test = _section(detection, "test")
     plots = _section(config, "plots")
 
     captures_dir = _path(paths, "captures_dir", config_dir)
@@ -158,11 +192,17 @@ def run_pipeline(config_path: Path) -> None:
         no_gt_inside_method = str(
             labeling.get("no_gt_inside_method", "latest_previous_gt")
         )
-        no_slip_feature_threshold = float(detection["no_slip_feature_threshold"])
-        slip_feature_threshold = float(detection["slip_feature_threshold"])
-        threshold_feature = str(detection["threshold_feature"])
-        test_size = float(detection["test_size"])
-        random_state = int(detection["random_state"])
+        no_slip_feature_threshold = float(
+            detection_test["no_slip_feature_threshold"]
+        )
+        slip_feature_threshold = float(detection_test["slip_feature_threshold"])
+        threshold_feature = str(detection_test["threshold_feature"])
+        test_size = float(detection_test["test_size"])
+        random_state = int(detection_test["random_state"])
+        logistic_regression_max_iter = int(
+            detection_train["logistic_regression_max_iter"]
+        )
+        logistic_regression_random_state = int(detection_train["random_state"])
         plot_mode = str(plots["mode"])
         plot_count = int(plots["count"])
         plot_random_state = int(plots["random_state"])
@@ -191,7 +231,19 @@ def run_pipeline(config_path: Path) -> None:
 
     gt_csv = gt_dir / f"{condition}.csv"
     labeled_csv = labeled_dir / f"{condition}_{sensor}_N{window_size}.csv"
-    validate_inputs(selected_steps, captures_dir, gt_csv, labeled_csv)
+    detection_prefix = f"{labeled_csv.stem}_detection"
+    prepared_csv = detection_dir / f"{detection_prefix}_prepared.csv"
+    manifest_path = detection_dir / f"{detection_prefix}_manifest.json"
+    model_path = detection_dir / f"{detection_prefix}_model.joblib"
+    validate_inputs(
+        selected_steps,
+        captures_dir,
+        gt_csv,
+        labeled_csv,
+        prepared_csv,
+        manifest_path,
+        model_path,
+    )
 
     print(
         "Selected stages: "
@@ -201,7 +253,7 @@ def run_pipeline(config_path: Path) -> None:
         if stage not in selected_steps:
             print(f"Skipping {stage}: not selected")
             continue
-        print(f"{stage_number}/4: {STAGE_DESCRIPTIONS[stage]}")
+        print(f"{stage_number}/{len(STAGE_ORDER)}: {STAGE_DESCRIPTIONS[stage]}")
         if stage == "generate_gt_dry":
             generate_ground_truth(
                 captures_dir,
@@ -221,17 +273,32 @@ def run_pipeline(config_path: Path) -> None:
                 no_slip_overlap_threshold,
                 no_gt_inside_method,
             )
-        elif stage == "detect_slip":
-            run_detection(
+        elif stage == "prepare_detection_data":
+            prepare_data(
                 labeled_csv,
+                detection_dir,
+                test_size,
+                random_state,
+            )
+        elif stage == "train_detection":
+            train_model(
+                prepared_csv,
+                manifest_path,
+                detection_dir,
+                logistic_regression_max_iter,
+                logistic_regression_random_state,
+            )
+        elif stage == "test_detection":
+            run_test(
+                prepared_csv,
+                manifest_path,
+                model_path,
                 detection_dir,
                 no_slip_feature_threshold,
                 slip_feature_threshold,
                 threshold_feature,
-                test_size,
-                random_state,
             )
-        else:
+        elif stage == "plot_sensor_windows":
             generate_plots(
                 labeled_csv,
                 plots_dir,

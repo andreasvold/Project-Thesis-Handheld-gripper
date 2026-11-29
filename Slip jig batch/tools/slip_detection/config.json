@@ -3,14 +3,16 @@
     "generate_gt_dry",
     "label_sensor_windows",
     "plot_sensor_windows",
-    "detect_slip"
+    "prepare_detection_data",
+    "train_detection",
+    "test_detection"
   ],
   "paths": {
     "captures_dir": "../captures/dry",
-    "ground_truth_dir": "GT dry",
-    "labeled_dir": "Labeled dry",
-    "detection_dir": "Detection results",
-    "plots_dir": "Window plots"
+    "ground_truth_dir": "data/GT dry",
+    "labeled_dir": "data/Labeled dry",
+    "detection_dir": "data/Detection results",
+    "plots_dir": "data/Window plots"
   },
   "ground_truth": {
     "sigma_multiplier": 3.0,
@@ -23,16 +25,22 @@
   },
   "labeling": {
     "window_size": 20,
-    "slip_overlap_threshold": 0.5,
-    "no_slip_overlap_threshold": 0.98,
+    "slip_overlap_threshold": 0.99,
+    "no_slip_overlap_threshold": 0.99,
     "no_gt_inside_method": "next_future_gt"
   },
   "detection": {
-    "no_slip_feature_threshold": 0.4,
-    "slip_feature_threshold": 0.5,
-    "threshold_feature": "ac_rms",
-    "test_size": 0.2,
-    "random_state": 42
+    "train": {
+      "logistic_regression_max_iter": 2000,
+      "random_state": 42
+    },
+    "test": {
+      "no_slip_feature_threshold": 0.4,
+      "slip_feature_threshold": 0.5,
+      "threshold_feature": "ac_rms",
+      "test_size": 0.2,
+      "random_state": 42
+    }
   },
   "plots": {
     "mode": "random",

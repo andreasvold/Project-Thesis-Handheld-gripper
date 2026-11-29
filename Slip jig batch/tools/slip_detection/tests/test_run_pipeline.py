@@ -39,29 +39,48 @@ class RunPipelineTests(unittest.TestCase):
                 validate_inputs(
                     {"label_sensor_windows"},
                     captures,
-                    root / "GT dry" / "condition.csv",
-                    root / "Labeled dry" / "windows.csv",
+                    root / "data" / "GT dry" / "condition.csv",
+                    root / "data" / "Labeled dry" / "windows.csv",
                 )
 
-    def test_detection_and_plot_report_missing_labeled_windows(self):
+    def test_detection_preparation_and_plot_report_missing_labeled_windows(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
 
             with self.assertRaisesRegex(
-                ValueError, "labeled windows CSV required by detect_slip and plot_sensor_windows"
+                ValueError,
+                "labeled windows CSV required by prepare_detection_data and plot_sensor_windows",
             ):
                 validate_inputs(
-                    {"detect_slip", "plot_sensor_windows"},
+                    {"prepare_detection_data", "plot_sensor_windows"},
                     root / "captures",
-                    root / "GT dry" / "condition.csv",
-                    root / "Labeled dry" / "windows.csv",
+                    root / "data" / "GT dry" / "condition.csv",
+                    root / "data" / "Labeled dry" / "windows.csv",
+                )
+
+    def test_test_stage_requires_prepared_data_and_a_trained_model(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "prepared detection data required by test_detection",
+            ):
+                validate_inputs(
+                    {"test_detection"},
+                    root / "captures",
+                    root / "data" / "GT dry" / "condition.csv",
+                    root / "data" / "Labeled dry" / "windows.csv",
+                    root / "data" / "Detection results" / "prepared.csv",
+                    root / "data" / "Detection results" / "manifest.json",
+                    root / "data" / "Detection results" / "model.joblib",
                 )
 
     def test_plot_only_selection_runs_without_upstream_stages(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
-            labeled_dir = root / "Labeled dry"
-            labeled_dir.mkdir()
+            labeled_dir = root / "data" / "Labeled dry"
+            labeled_dir.mkdir(parents=True)
             labeled_csv = labeled_dir / "condition_piezodisk_N2.csv"
             labeled_csv.write_text(
                 "trial,window_index,label,label_method,"
@@ -70,8 +89,8 @@ class RunPipelineTests(unittest.TestCase):
                 "1,0,-1,test,1.0,2.0,4.0,5.0\n",
                 encoding="utf-8",
             )
-            gt_dir = root / "GT dry"
-            gt_dir.mkdir()
+            gt_dir = root / "data" / "GT dry"
+            gt_dir.mkdir(parents=True)
             (gt_dir / "condition.csv").write_text(
                 "trial,time_ms,label\n1,1.5,unknown\n",
                 encoding="utf-8",
@@ -80,10 +99,10 @@ class RunPipelineTests(unittest.TestCase):
                 "run_steps": ["plot_sensor_windows"],
                 "paths": {
                     "captures_dir": "missing captures",
-                    "ground_truth_dir": "GT dry",
-                    "labeled_dir": "Labeled dry",
-                    "detection_dir": "Detection results",
-                    "plots_dir": "Window plots",
+                    "ground_truth_dir": "data/GT dry",
+                    "labeled_dir": "data/Labeled dry",
+                    "detection_dir": "data/Detection results",
+                    "plots_dir": "data/Window plots",
                 },
                 "ground_truth": {
                     "sigma_multiplier": 3,
@@ -100,11 +119,17 @@ class RunPipelineTests(unittest.TestCase):
                     "no_slip_overlap_threshold": 0.98,
                 },
                 "detection": {
-                    "no_slip_feature_threshold": 0.4,
-                    "slip_feature_threshold": 0.5,
-                    "threshold_feature": "ac_rms",
-                    "test_size": 0.2,
-                    "random_state": 42,
+                    "train": {
+                        "logistic_regression_max_iter": 2000,
+                        "random_state": 42,
+                    },
+                    "test": {
+                        "no_slip_feature_threshold": 0.4,
+                        "slip_feature_threshold": 0.5,
+                        "threshold_feature": "ac_rms",
+                        "test_size": 0.2,
+                        "random_state": 42,
+                    },
                 },
                 "plots": {
                     "mode": "specific",
@@ -118,7 +143,7 @@ class RunPipelineTests(unittest.TestCase):
 
             run_pipeline(config_path)
 
-            plot_path = root / "Window plots" / "condition_piezodisk_N2_trial_1_window_0.png"
+            plot_path = root / "data" / "Window plots" / "condition_piezodisk_N2_trial_1_window_0.png"
             self.assertTrue(plot_path.is_file())
 
     def test_selected_stages_run_in_plot_before_detection_order(self):
@@ -129,15 +154,17 @@ class RunPipelineTests(unittest.TestCase):
                 "run_steps": [
                     "generate_gt_dry",
                     "label_sensor_windows",
-                    "detect_slip",
                     "plot_sensor_windows",
+                    "prepare_detection_data",
+                    "train_detection",
+                    "test_detection",
                 ],
                 "paths": {
                     "captures_dir": "captures",
-                    "ground_truth_dir": "GT dry",
-                    "labeled_dir": "Labeled dry",
-                    "detection_dir": "Detection results",
-                    "plots_dir": "Window plots",
+                    "ground_truth_dir": "data/GT dry",
+                    "labeled_dir": "data/Labeled dry",
+                    "detection_dir": "data/Detection results",
+                    "plots_dir": "data/Window plots",
                 },
                 "ground_truth": {
                     "sigma_multiplier": 3,
@@ -154,11 +181,17 @@ class RunPipelineTests(unittest.TestCase):
                     "no_slip_overlap_threshold": 0.98,
                 },
                 "detection": {
-                    "no_slip_feature_threshold": 0.4,
-                    "slip_feature_threshold": 0.5,
-                    "threshold_feature": "ac_rms",
-                    "test_size": 0.2,
-                    "random_state": 42,
+                    "train": {
+                        "logistic_regression_max_iter": 2000,
+                        "random_state": 42,
+                    },
+                    "test": {
+                        "no_slip_feature_threshold": 0.4,
+                        "slip_feature_threshold": 0.5,
+                        "threshold_feature": "ac_rms",
+                        "test_size": 0.2,
+                        "random_state": 42,
+                    },
                 },
                 "plots": {
                     "mode": "specific",
@@ -183,17 +216,25 @@ class RunPipelineTests(unittest.TestCase):
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 output_path.write_text("", encoding="utf-8")
 
-            def fake_detection(*args):
-                stage_calls.append("detect_slip")
-
             def fake_plots(*args):
                 stage_calls.append("plot_sensor_windows")
+
+            def fake_prepare(*args):
+                stage_calls.append("prepare_detection_data")
+
+            def fake_train(*args):
+                stage_calls.append("train_detection")
+
+            def fake_test(*args):
+                stage_calls.append("test_detection")
 
             with (
                 patch("main.generate_ground_truth", side_effect=fake_generate_gt),
                 patch("main.generate_labeled_windows", side_effect=fake_label_windows),
-                patch("main.run_detection", side_effect=fake_detection),
                 patch("main.generate_plots", side_effect=fake_plots),
+                patch("main.prepare_data", side_effect=fake_prepare),
+                patch("main.train_model", side_effect=fake_train),
+                patch("main.run_test", side_effect=fake_test),
             ):
                 run_pipeline(config_path)
 
@@ -203,7 +244,9 @@ class RunPipelineTests(unittest.TestCase):
                     "generate_gt_dry",
                     "label_sensor_windows",
                     "plot_sensor_windows",
-                    "detect_slip",
+                    "prepare_detection_data",
+                    "train_detection",
+                    "test_detection",
                 ],
             )
 

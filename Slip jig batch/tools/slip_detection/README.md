@@ -1,8 +1,14 @@
-# Camera-velocity ground truth
+# Slip-jig labeling and detection
 
-`generate_gt_dry.py` converts the numbered `Mov1`-`Mov10` files in
+Workflow code is grouped under `scripts/` by responsibility:
+`scripts/ground_truth/` generates camera GT, `scripts/labeling/` labels and
+plots sensor windows, and `scripts/detection/` prepares data, trains detectors,
+and evaluates/plots results. Generated and input datasets are kept under
+`data/`: `GT dry/`, `Labeled dry/`, `Detection results/`, and `Window plots/`.
+
+`scripts/ground_truth/generate_gt_dry.py` converts the numbered `Mov1`-`Mov10` files in
 `tools/captures/dry/` into a CSV for each material/sensor condition in
-`tools/slip_detection/GT dry/`. It matches each condition with the
+`tools/slip_detection/data/GT dry/`. It matches each condition with the
 corresponding `Static_<sensor configuration>.txt` capture, which is shared
 between material conditions.
 
@@ -12,7 +18,7 @@ By default, the script labels a frame as `slip` when the magnitude of
 Change the multiplier with `--sigma-multiplier`; for example:
 
 ```powershell
-python tools/slip_detection/generate_gt_dry.py --sigma-multiplier 4
+python tools/slip_detection/scripts/ground_truth/generate_gt_dry.py --sigma-multiplier 4
 ```
 
 An absolute threshold can be supplied with `--threshold-dx-per-ms`; this
@@ -21,7 +27,7 @@ the static recording has no measurable frame-to-frame movement and therefore
 estimates a zero noise threshold:
 
 ```powershell
-python tools/slip_detection/generate_gt_dry.py --threshold-dx-per-ms 0.001
+python tools/slip_detection/scripts/ground_truth/generate_gt_dry.py --threshold-dx-per-ms 0.001
 ```
 
 The velocity is in `dx` units per millisecond. The CSV keeps each frame's
@@ -33,9 +39,9 @@ The firmware timestamps incoming ArUco readings on the ESP32, subtracts the
 reported `lat_ms`, then subtracts the ArUco capture-start time to produce
 `t_ms`. Sensor timestamps are recorded as microseconds since capture start.
 Consequently, the GT `time_ms` and sensor timestamps are already on the same
-nominal capture-relative time axis; `label_sensor_windows.py` converts sensor
-timestamps to milliseconds and compares them directly. It does not apply the
-latency correction a second time.
+nominal capture-relative time axis; `scripts/labeling/label_sensor_windows.py` converts
+sensor timestamps to milliseconds and compares them directly. It does not
+apply the latency correction a second time.
 
 This alignment is approximate: camera timestamps have millisecond resolution,
 the ArUco and sensor time origins are established separately during arming, and
@@ -54,20 +60,20 @@ when the script is run again.
 
 ## Labeling sensor windows
 
-`label_sensor_windows.py` reads one GT CSV and the matching `MovN_<condition>.txt`
-captures, then writes one combined, wide CSV with one row per window. It uses
-non-overlapping windows and drops an incomplete final window. `--window-size`
-sets the number of readings; select the sensor block name as it appears after
-`#SENSOR` in the raw capture.
+`scripts/labeling/label_sensor_windows.py` reads one GT CSV and the matching
+`MovN_<condition>.txt` captures, then writes one combined, wide CSV with one
+row per window. It uses non-overlapping windows and drops an incomplete final
+window. `--window-size` sets the number of readings; select the sensor block
+name as it appears after `#SENSOR` in the raw capture.
 
 ```powershell
-python tools/slip_detection/label_sensor_windows.py `
-  --gt-csv "tools/slip_detection/GT dry/groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape.csv" `
+python tools/slip_detection/scripts/labeling/label_sensor_windows.py `
+  --gt-csv "tools/slip_detection/data/GT dry/groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape.csv" `
   --sensor piezodisk `
   --window-size 20
 ```
 
-By default the output is written under `tools/slip_detection/Labeled dry/`.
+By default the output is written under `tools/slip_detection/data/Labeled dry/`.
 Sensor readings and normalized timestamps are flattened into columns such as
 `value_sample_0000` and `timestamp_ms_sample_0000`; the `label` column is
 numeric: slip `1`, no-slip `0`, ambiguous/unknown `-1`.
@@ -105,63 +111,86 @@ windows from held-out trials still receive predictions in the prediction CSV.
 
 ## Slip detection algorithms
 
-`detect_slip.py` compares two detectors using the labeled-window CSV:
+Detection is split into three scripts under `scripts/detection/`:
 
-1. A configurable threshold over an aggregate window feature. The default is
-   centered RMS (`ac_rms`); other choices include RMS, standard deviation,
-   mean absolute centered value, peak-to-peak, and maximum absolute centered
-   value. Per-channel feature values are averaged. Scores at or below the
-   no-slip threshold are no-slip; scores at or above the slip threshold are
-   slip; scores between them are ambiguous.
-2. Standardized logistic regression trained on windows labeled `0` or `1`.
-   Unknown (`-1`) windows are excluded from training and metrics.
+1. `clean_detection_data.py` extracts per-window features and creates a
+   trial-level train/test split. Unknown (`-1`) training rows are marked
+   `excluded_unknown` in the prepared CSV; unknown rows in held-out test trials
+   remain available for predictions.
+2. `train_detection.py` fits the logistic-regression classifier on the cleaned
+   training rows and saves a reusable model artifact.
+3. `test_detection.py` loads the trained model, evaluates it on the held-out
+   trials, and writes predictions, metrics, and the detection plot.
+
+The test stage compares the trained classifier with a configurable threshold
+detector over an aggregate window feature. The default is centered RMS
+(`ac_rms`); other choices include RMS, standard deviation, mean absolute
+centered value, peak-to-peak, and maximum absolute centered value. Per-channel
+feature values are averaged. Scores at or below the no-slip threshold are
+no-slip; scores at or above the slip threshold are slip; scores between them
+are ambiguous.
 
 The evaluation holds out whole trials (default 20%) so windows from a trial
 cannot leak between training and test. Both methods are evaluated on the same
-held-out, known-label windows. Results include a prediction CSV, a JSON metrics
-report, and a PNG plot under `tools/slip_detection/Detection results/`. The
-plot is generated automatically after detection and compares both confusion
-matrices and held-out metrics. Its header records the input, threshold settings,
-trial split, random seed, and logistic-regression configuration.
+held-out, known-label windows. Unknown windows in held-out trials still receive
+predictions, but are excluded from known-label metrics. Results include a
+prediction CSV, JSON metrics report, and PNG plot under
+`tools/slip_detection/data/Detection results/`. The clean stage also writes the
+prepared feature CSV and split manifest; training writes a reusable `joblib`
+model and training summary.
 
-Install the detector dependency into the project environment, then set the
-thresholds in the selected feature's units:
+Install the detector dependencies into the project environment:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r tools\slip_detection\requirements.txt
-.\.venv\Scripts\python.exe tools\slip_detection\detect_slip.py `
-  --input "tools\slip_detection\Labeled dry\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20.csv" `
-  --no-slip-threshold 0.1 `
-  --slip-threshold 0.5
 ```
 
-Use `--threshold-feature` to select another aggregate statistic, and
-`--test-size` / `--random-state` to control the trial holdout. The script
-requires both classes in both sides of the split and reports an error rather
+Run a single step directly when tuning or rerunning the detector:
+
+```powershell
+.\.venv\Scripts\python.exe tools\slip_detection\scripts\detection\clean_detection_data.py `
+  --input "tools\slip_detection\data\Labeled dry\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20.csv" `
+  --test-size 0.2 --random-state 42
+.\.venv\Scripts\python.exe tools\slip_detection\scripts\detection\train_detection.py `
+  --prepared-data "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_prepared.csv" `
+  --manifest "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_manifest.json" `
+  --max-iter 2000 --random-state 42
+.\.venv\Scripts\python.exe tools\slip_detection\scripts\detection\test_detection.py `
+  --prepared-data "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_prepared.csv" `
+  --manifest "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_manifest.json" `
+  --model "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_piezodisk_N20_detection_model.joblib" `
+  --no-slip-threshold 0.1 --slip-threshold 0.5 --threshold-feature ac_rms
+```
+
+Change training behavior in `scripts/detection/train_detection.py`, and adjust
+`detection.train` / `detection.test` settings in `config.json`. The trial
+holdout requires both classes in both partitions; it reports an error rather
 than silently falling back to a window-level split.
 
 ## Choose workflow stages and inspect windows
 
 `config.json` separates settings by purpose: `dataset` identifies the
 condition and sensor, `labeling` controls sensor window size and GT-to-window
-label rules, and `detection` controls detector thresholds and train/test
-settings. `paths`, `ground_truth`, and `plots` configure their respective
-stages. Its `run_steps` list selects which scripts to run. The available stage names are `generate_gt_dry`,
-`label_sensor_windows`, `detect_slip`, and `plot_sensor_windows`. Paths in the
-config are relative to that file. Run the configured stages from the
-repository root or any other working directory:
+label rules, and `detection.train` / `detection.test` separate classifier
+training parameters from holdout and threshold-evaluation parameters. `paths`,
+`ground_truth`, and `plots` configure their respective stages. Its `run_steps`
+list selects which stages to run: `generate_gt_dry`, `label_sensor_windows`,
+`plot_sensor_windows`, `prepare_detection_data`, `train_detection`, and
+`test_detection`. Paths in the config are relative to that file. Run the
+configured stages from the repository root or any other working directory:
 
 ```powershell
 .\.venv\Scripts\python.exe tools\slip_detection\main.py
 ```
 
-Stages always run in this order: GT generation, window labeling, plotting,
-then detection. For example, to rerun labeling and plots only:
+Stages always run in this order: GT generation, window labeling, window
+plotting, data preparation, training, then detector testing and plotting. For
+example, to rerun only training and testing from previously prepared data:
 
 ```json
 "run_steps": [
-  "label_sensor_windows",
-  "plot_sensor_windows"
+  "train_detection",
+  "test_detection"
 ]
 ```
 
@@ -169,14 +198,15 @@ The runner checks required input data before starting. If a selected stage
 needs a GT or labeled CSV that is neither present nor generated by an earlier
 selected stage, it reports the missing path and stops; it does not silently
 run skipped stages or begin a partial workflow. For example, select
-`generate_gt_dry` when the configured GT CSV does not exist, or
-`label_sensor_windows` when the labeled CSV needed for detection/plots is
-missing.
+`generate_gt_dry` when the configured GT CSV does not exist,
+`label_sensor_windows` when the labeled CSV needed for plotting/preparation is
+missing, or `prepare_detection_data` when the prepared data needed by training
+or testing is missing.
 
-By default, the pipeline plots 12 reproducibly selected windows from the
+By default, the pipeline plots 20 reproducibly selected windows from the
 configured labeled dataset. Each PNG shows the sensor values for one window,
 red vertical lines at its start and end, and its `SLIP`, `NO-SLIP`, or
-`UNKNOWN` label. Plots are saved under `tools/slip_detection/Window plots/`.
+`UNKNOWN` label. Plots are saved under `tools/slip_detection/data/Window plots/`.
 To select particular windows, set the config's plot section like this:
 
 ```json
@@ -195,8 +225,8 @@ Trial and window indexes are the values in the labeled CSV, and indexes start
 at zero. Alternatively, run the plotter directly on an existing labeled CSV:
 
 ```powershell
-python tools/slip_detection/plot_sensor_windows.py `
-  --input "tools/slip_detection/Labeled dry/example_piezodisk_N20.csv" `
+python tools/slip_detection/scripts/labeling/plot_sensor_windows.py `
+  --input "tools/slip_detection/data/Labeled dry/example_piezodisk_N20.csv" `
   --window 2:0 --window 5:18
 ```
 

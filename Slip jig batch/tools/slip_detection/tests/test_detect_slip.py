@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "detection"))
 from detect_slip import (
     _features_for_row,
     _channel_columns,
@@ -78,7 +78,11 @@ class SlipDetectionTests(unittest.TestCase):
                             {
                                 "trial": trial,
                                 "window_index": window_index,
-                                "label": label,
+                                "label": (
+                                    -1
+                                    if trial == 1 and window_index == 0
+                                    else label
+                                ),
                                 "gt_rows_inside": 0 if window_index == 0 else 1,
                                 "gt_overlap_ms": 10 if window_index else "",
                                 "slip_overlap_fraction": (
@@ -132,11 +136,36 @@ class SlipDetectionTests(unittest.TestCase):
             )
 
             summary = json.loads(metrics_path.read_text(encoding="utf-8"))
+            prepared_path = output_dir / "windows_detection_prepared.csv"
+            manifest_path = output_dir / "windows_detection_manifest.json"
+            model_path = output_dir / "windows_detection_model.joblib"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            with prepared_path.open(newline="", encoding="utf-8") as prepared:
+                prepared_rows = list(csv.DictReader(prepared))
+            model_exists = model_path.is_file()
             with predictions_path.open(newline="", encoding="utf-8") as generated:
                 predictions = list(csv.DictReader(generated))
             plot_path = output_dir / summary["plot_png"]
             plot_signature = plot_path.read_bytes()[:8]
 
+        self.assertTrue(model_exists)
+        self.assertEqual(
+            manifest["window_counts"]["unknown_train_excluded"]
+            + manifest["window_counts"]["unknown_test_retained"],
+            7,
+        )
+        self.assertGreater(manifest["window_counts"]["unknown_train_excluded"], 0)
+        self.assertGreater(manifest["window_counts"]["unknown_test_retained"], 0)
+        self.assertTrue(
+            all(
+                row["label"] != "-1"
+                for row in prepared_rows
+                if row["split"] == "train"
+            )
+        )
+        self.assertTrue(
+            any(row["split"] == "excluded_unknown" for row in prepared_rows)
+        )
         self.assertEqual(summary["split"]["strategy"], "GroupShuffleSplit by trial")
         self.assertEqual(len(summary["split"]["test_trials"]), 2)
         self.assertEqual(len(predictions), 10)
@@ -162,7 +191,11 @@ class SlipDetectionTests(unittest.TestCase):
         timing = summary["ground_truth_timing_statistics"]
         self.assertEqual(timing["unknown_gt_frame_count"], 6)
         self.assertEqual(timing["unknown_gt_frames_discarded_by_labeler"], 0)
-        self.assertEqual(timing["unknown_labeled_window_count"], 6)
+        self.assertEqual(timing["unknown_labeled_window_count"], 7)
+        self.assertEqual(
+            timing["unknown_labeled_window_counts_by_gt_rows_inside"],
+            {"0": 1, "1": 6, "2": 0, "3_plus": 0, "unknown": 0},
+        )
         self.assertEqual(timing["mean_interval_ms_all_frames"], 10)
         self.assertEqual(timing["mean_interval_ms_known_frames_only"], 15)
         self.assertEqual(
