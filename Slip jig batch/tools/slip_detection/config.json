@@ -74,6 +74,38 @@
             "high_hz": 906.25
           }
         ],
+        "sensor_overrides": {
+          "accel": {
+            "sample_rate_hz": 800,
+            "bands": [
+              {
+                "name": "0_80Hz",
+                "low_hz": 0.0,
+                "high_hz": 80.0
+              },
+              {
+                "name": "80_160Hz",
+                "low_hz": 80.0,
+                "high_hz": 160.0
+              },
+              {
+                "name": "160_240Hz",
+                "low_hz": 160.0,
+                "high_hz": 240.0
+              },
+              {
+                "name": "240_320Hz",
+                "low_hz": 240.0,
+                "high_hz": 320.0
+              },
+              {
+                "name": "320_400Hz",
+                "low_hz": 320.0,
+                "high_hz": 400.0
+              }
+            ]
+          }
+        },
         "logistic_regression": {
           "C": 1.0,
           "max_iter": 1000,

@@ -1,5 +1,6 @@
 import csv
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -8,8 +9,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "detection"))
 from clean_detection_data import (
     _features_for_row,
+    _spectral_features_for_row,
     _channel_columns,
     prepare_data,
+    validate_spectral_power_config,
 )
 from detect_slip import (
     run_detection,
@@ -17,6 +20,56 @@ from detect_slip import (
 
 
 class SlipDetectionTests(unittest.TestCase):
+    def test_accelerometer_spectral_features_use_sensor_rate_and_keep_axes(self):
+        bands = [
+            {"name": "90_110Hz", "low_hz": 90, "high_hz": 110},
+            {"name": "190_210Hz", "low_hz": 190, "high_hz": 210},
+            {"name": "290_310Hz", "low_hz": 290, "high_hz": 310},
+        ]
+        config = validate_spectral_power_config(
+            {
+                "sample_rate_hz": 2000,
+                "window_function": "rectangular",
+                "bands": bands,
+                "sensor_overrides": {
+                    "accel": {
+                        "sample_rate_hz": 800,
+                        "bands": bands,
+                    }
+                },
+            }
+        )
+        channels = {
+            axis: [(index, f"{axis}_sample_{index:04d}") for index in range(64)]
+            for axis in ("ax", "ay", "az")
+        }
+        row = {"sensor": "accel"}
+        for axis, frequency in zip(("ax", "ay", "az"), (100, 200, 300)):
+            for index, column in channels[axis]:
+                row[column] = str(
+                    math.sin(2 * math.pi * frequency * index / 800)
+                )
+
+        features = _spectral_features_for_row(row, channels, [], config)
+
+        self.assertEqual(len(features), 9)
+        self.assertEqual(
+            {
+                axis: max(
+                    bands,
+                    key=lambda band: features[
+                        f"{axis}__spectral_power__{band['name']}"
+                    ],
+                )["name"]
+                for axis in ("ax", "ay", "az")
+            },
+            {
+                "ax": "90_110Hz",
+                "ay": "190_210Hz",
+                "az": "290_310Hz",
+            },
+        )
+
     def test_features_include_centered_rms_and_peak_to_peak(self):
         channels = _channel_columns(
             ["timestamp_ms_sample_0000", "value_sample_0000", "value_sample_0001"]

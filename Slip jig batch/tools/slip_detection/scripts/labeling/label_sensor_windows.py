@@ -310,6 +310,22 @@ def label_window(
         if window_start_ms <= frame.time_ms <= window_end_ms
     ]
 
+    initial_time = frames[0].time_ms if frames else None
+    initial_frames = []
+    if initial_time is not None:
+        for frame in frames:
+            if frame.time_ms != initial_time:
+                break
+            initial_frames.append(frame)
+    if (
+        len(initial_frames) > 1
+        and all(frame.label == -1 for frame in initial_frames)
+        and window_start_ms <= initial_time <= window_end_ms
+    ):
+        return LabelDecision(
+            -1, len(inside), 0.0, None, None, "initial_aruco_timestamp_unknown"
+        )
+
     if not inside:
         if no_gt_inside_method == "next_future_gt":
             following = [

@@ -2,7 +2,7 @@
 """Set labeling.window_size and the spectral-power bands in config.json.
 
 Edit the settings below and run:
-    python set_spectral_bands.py
+    python spec_bins.py
 """
 
 import json
@@ -13,18 +13,30 @@ from pathlib import Path
 import numpy as np
 
 # ---------------- settings ----------------
-CONFIG_PATH = Path("C:/Project thesis/Project-Thesis-Handheld-gripper/Slip jig batch/tools/slip_detection/config.json")
+CONFIG_PATH = Path(__file__).with_name("config.json")
+SENSOR = "accel"       # Use None to edit the shared piezo/default settings.
 WINDOW_SIZE = 64        # samples per window
-LOW_HZ = 100           # lowest band edge
-HIGH_HZ = 1000          # highest band edge (max = sample_rate / 2)
-BINS_PER_BAND = 5   # FFT bins covered by each band (1 = narrowest possible)
+LOW_HZ = 0              # lowest band edge
+HIGH_HZ = 400           # highest band edge (max = sample_rate / 2)
+BINS_PER_BAND = 4       # FFT bins covered by each band (1 = narrowest possible)
 # ------------------------------------------
 
 
 def main() -> None:
     cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
     spectral = cfg["detection"]["train"]["spectral_power"]
-    sample_rate = float(spectral["sample_rate_hz"])
+    if SENSOR is None:
+        target = spectral
+        target_name = "default"
+    else:
+        sensor_overrides = spectral.get("sensor_overrides", {})
+        target = sensor_overrides.get(SENSOR)
+        if not isinstance(target, dict):
+            raise SystemExit(
+                f"no spectral-power override configured for sensor {SENSOR!r}"
+            )
+        target_name = SENSOR
+    sample_rate = float(target.get("sample_rate_hz", spectral["sample_rate_hz"]))
     nyquist = sample_rate / 2
     resolution = sample_rate / WINDOW_SIZE
 
@@ -67,9 +79,10 @@ def main() -> None:
 
     shutil.copyfile(CONFIG_PATH, CONFIG_PATH.with_suffix(".json.bak"))
     cfg["labeling"]["window_size"] = WINDOW_SIZE
-    spectral["bands"] = bands
+    target["bands"] = bands
     CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
 
+    print(f"sensor = {target_name}, sample_rate = {sample_rate:g} Hz")
     print(f"window_size = {WINDOW_SIZE} ({1000 * WINDOW_SIZE / sample_rate:g} ms), "
           f"resolution = {resolution:g} Hz")
     print(f"{len(bands)} bands from {bands[0]['low_hz']:g} to {bands[-1]['high_hz']:g} Hz, "

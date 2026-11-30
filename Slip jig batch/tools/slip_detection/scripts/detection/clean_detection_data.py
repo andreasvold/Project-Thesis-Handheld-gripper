@@ -69,6 +69,7 @@ DEFAULT_SPECTRAL_POWER_CONFIG = {
         {"name": "600_800Hz", "low_hz": 600.0, "high_hz": 800.0},
         {"name": "800_1000Hz", "low_hz": 800.0, "high_hz": 1000.0},
     ],
+    "sensor_overrides": {},
     "logistic_regression": {
         "C": 1.0,
         "max_iter": 5000,
@@ -133,6 +134,50 @@ def _features_for_row(
     return features
 
 
+def _validate_spectral_bands(
+    bands: Any,
+    sample_rate: float | None,
+    setting_name: str,
+) -> List[Dict[str, Any]]:
+    if not isinstance(bands, list) or not bands:
+        raise ValueError(f"{setting_name} must be a non-empty list")
+    band_names = set()
+    normalized_bands = []
+    for band in bands:
+        if not isinstance(band, dict):
+            raise ValueError(f"each {setting_name} entry must be an object")
+        name = band.get("name")
+        if not isinstance(name, str) or not name.strip() or name in band_names:
+            raise ValueError(f"{setting_name} names must be non-empty and unique")
+        try:
+            low_hz = float(band["low_hz"])
+            high_hz = float(band["high_hz"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError(
+                f"{setting_name} band {name!r} needs numeric low_hz and high_hz"
+            ) from error
+        if (
+            not math.isfinite(low_hz)
+            or not math.isfinite(high_hz)
+            or low_hz < 0
+            or high_hz <= low_hz
+        ):
+            raise ValueError(
+                f"{setting_name} band {name!r} needs finite bounds with "
+                "0 <= low_hz < high_hz"
+            )
+        if sample_rate is not None and high_hz > sample_rate / 2:
+            raise ValueError(
+                f"{setting_name} band {name!r} exceeds the Nyquist frequency "
+                f"({sample_rate / 2:g} Hz)"
+            )
+        band_names.add(name)
+        normalized_bands.append(
+            {"name": name, "low_hz": low_hz, "high_hz": high_hz}
+        )
+    return normalized_bands
+
+
 def validate_spectral_power_config(config: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(config, dict):
         raise ValueError("spectral_power settings must be an object")
@@ -178,44 +223,52 @@ def validate_spectral_power_config(config: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("spectral_power.power_floor must be a positive number")
     settings["power_floor"] = power_floor
 
-    bands = settings["bands"]
-    if not isinstance(bands, list) or not bands:
-        raise ValueError("spectral_power.bands must be a non-empty list")
-    band_names = set()
-    normalized_bands = []
-    for band in bands:
-        if not isinstance(band, dict):
-            raise ValueError("each spectral_power.bands entry must be an object")
-        name = band.get("name")
-        if not isinstance(name, str) or not name.strip() or name in band_names:
-            raise ValueError("spectral power band names must be non-empty and unique")
-        try:
-            low_hz = float(band["low_hz"])
-            high_hz = float(band["high_hz"])
-        except (KeyError, TypeError, ValueError) as error:
+    settings["bands"] = _validate_spectral_bands(
+        settings["bands"],
+        sample_rate,
+        "spectral_power.bands",
+    )
+    sensor_overrides = settings["sensor_overrides"]
+    if not isinstance(sensor_overrides, dict):
+        raise ValueError("spectral_power.sensor_overrides must be an object")
+    normalized_overrides = {}
+    for sensor, override in sensor_overrides.items():
+        if not isinstance(sensor, str) or not sensor:
+            raise ValueError("spectral_power.sensor_overrides keys must be sensor names")
+        if not isinstance(override, dict):
             raise ValueError(
-                f"spectral power band {name!r} needs numeric low_hz and high_hz"
-            ) from error
-        if (
-            not math.isfinite(low_hz)
-            or not math.isfinite(high_hz)
-            or low_hz < 0
-            or high_hz <= low_hz
-        ):
-            raise ValueError(
-                f"spectral power band {name!r} needs finite bounds with "
-                "0 <= low_hz < high_hz"
+                f"spectral_power.sensor_overrides.{sensor} must be an object"
             )
-        if sample_rate is not None and high_hz > sample_rate / 2:
+        unknown_settings = set(override) - {"sample_rate_hz", "bands"}
+        if unknown_settings:
             raise ValueError(
-                f"spectral power band {name!r} exceeds the Nyquist frequency "
-                f"({sample_rate / 2:g} Hz)"
+                f"spectral_power.sensor_overrides.{sensor} has unsupported "
+                f"setting(s): {', '.join(sorted(unknown_settings))}"
             )
-        band_names.add(name)
-        normalized_bands.append(
-            {"name": name, "low_hz": low_hz, "high_hz": high_hz}
+        sensor_sample_rate = override.get("sample_rate_hz", sample_rate)
+        if sensor_sample_rate is not None:
+            try:
+                sensor_sample_rate = float(sensor_sample_rate)
+            except (TypeError, ValueError) as error:
+                raise ValueError(
+                    f"spectral_power.sensor_overrides.{sensor}.sample_rate_hz "
+                    "must be a positive number or null"
+                ) from error
+            if not math.isfinite(sensor_sample_rate) or sensor_sample_rate <= 0:
+                raise ValueError(
+                    f"spectral_power.sensor_overrides.{sensor}.sample_rate_hz "
+                    "must be a positive number or null"
+                )
+        sensor_bands = _validate_spectral_bands(
+            override.get("bands", settings["bands"]),
+            sensor_sample_rate,
+            f"spectral_power.sensor_overrides.{sensor}.bands",
         )
-    settings["bands"] = normalized_bands
+        normalized_overrides[sensor] = {
+            "sample_rate_hz": sensor_sample_rate,
+            "bands": sensor_bands,
+        }
+    settings["sensor_overrides"] = normalized_overrides
 
     classifier = settings["logistic_regression"]
     try:
@@ -240,7 +293,15 @@ def _spectral_features_for_row(
     timestamp_columns: Sequence[Tuple[int, str]],
     config: Dict[str, Any],
 ) -> Dict[str, float]:
-    sample_rate_hz = config["sample_rate_hz"]
+    sensor_settings = config.get("sensor_overrides", {}).get(
+        row.get("sensor", ""),
+        {},
+    )
+    sample_rate_hz = sensor_settings.get(
+        "sample_rate_hz",
+        config["sample_rate_hz"],
+    )
+    bands = sensor_settings.get("bands", config["bands"])
     if sample_rate_hz is None:
         try:
             timestamps = [
@@ -295,7 +356,7 @@ def _spectral_features_for_row(
         else:
             power_spectrum[1:] *= 2
 
-        for band in config["bands"]:
+        for band in bands:
             low_hz = band["low_hz"]
             high_hz = band["high_hz"]
             if high_hz > nyquist_hz:

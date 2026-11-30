@@ -1035,6 +1035,7 @@ def run_test(
             "window_function": spectral_settings.get("window_function"),
             "sample_rate_hz": spectral_settings.get("sample_rate_hz"),
             "bands": spectral_settings.get("bands"),
+            "sensor_overrides": spectral_settings.get("sensor_overrides", {}),
             "metrics": spectral_metrics,
             "training_label_count": len(known_train_rows),
             "test_label_count": len(known_test_rows),

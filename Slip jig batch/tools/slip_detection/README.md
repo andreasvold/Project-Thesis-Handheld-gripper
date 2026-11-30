@@ -107,6 +107,13 @@ two-inside window can therefore also produce `-1`. For weighted decisions,
 unknown-labeled intervals remain part of the overlap denominator, but do not
 increase either the slip or no-slip fraction.
 
+When a trial begins with multiple unknown ArUco frames at the same timestamp
+(typically because latency-corrected times before capture start are clamped to
+zero), the original GT measurements are retained with `label=unknown`, and any
+sensor window containing that initial timestamp is labeled unknown (`-1`).
+Sensor samples are not overwritten or converted to text: they remain numeric
+for inspection, while the unknown window is excluded from training as usual.
+
 During detection, windows labeled `-1` are excluded from model fitting and
 known-label evaluation metrics, but are retained in the labeled CSV. Unknown
 windows from held-out trials still receive predictions in the prediction CSV.
@@ -157,11 +164,43 @@ on each channel's power in the configured frequency bands. The
 function, mean removal, log transform, power floor, bands, and logistic
 regression `C`, `max_iter`, and `class_weight`. The default sample rate is
 2000 Hz for the configured piezodisk capture; set it to `null` to infer it from
-the window timestamps when using a different sensor/rate. Band upper bounds
-are exclusive except at Nyquist. The default 20-sample window has 100 Hz FFT
-bin spacing at 2000 Hz, so tune bands with that resolution in mind. The
-spectral model is enabled by default and can be disabled with
-`"enabled": false`.
+the window timestamps. Sensor-specific `sensor_overrides` can set a different
+sample rate and frequency bands using the `sensor` value in the input CSV. The
+accelerometer override uses 800 Hz and five bands spanning 0-400 Hz, its
+Nyquist limit. Band upper bounds are exclusive except at Nyquist. Frequency
+resolution depends on both sample rate and window size, so tune bands with that
+resolution in mind. The spectral model is enabled by default and can be
+disabled with `"enabled": false`.
+
+The accelerometer's `ax`, `ay`, and `az` samples are treated as three
+independent channels. “Combined” means the per-axis values are separate columns
+in one feature vector for each window; they are not averaged together.
+
+With the current `ac_rms` setting, a window's time-domain input is:
+
+`[ax__ac_rms, ay__ac_rms, az__ac_rms]`
+
+The model standardizes each column, then learns a weight for each axis when
+predicting slip. The feature names are created independently in
+`_features_for_row`, and the configured feature type is `ac_rms`. Training
+reads those columns into each window's input and fits a scaler plus logistic
+regression in `train_model`.
+
+For the spectral model, it is the same idea. With the current five-band config,
+the input has 15 values per window: five frequency-band powers for each of
+`ax`, `ay`, and `az`. The number changes if you generate a different number of
+bands.
+
+To generate or change the frequency bands, edit `WINDOW_SIZE`, `LOW_HZ`,
+`HIGH_HZ`, and `BINS_PER_BAND` in `spec_bins.py`, then run:
+
+```powershell
+.\.venv\Scripts\python.exe tools\slip_detection\spec_bins.py
+```
+
+`SENSOR = "accel"` targets the accelerometer's 800 Hz override. Set
+`SENSOR = None` to target the shared piezo/default settings instead. Generated
+band edges align to FFT bins; the script backs up `config.json` before writing.
 
 Training-window sampling is controlled by
 `detection.train.training_sampling`:

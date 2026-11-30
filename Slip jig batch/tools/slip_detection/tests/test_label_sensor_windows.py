@@ -135,6 +135,27 @@ class SensorWindowLabelTests(unittest.TestCase):
         self.assertEqual(result.label, 0)
         self.assertEqual(result.method, "next_future_gt")
 
+    def test_initial_repeated_unknown_aruco_timestamp_makes_window_unknown(self):
+        frames = [
+            GroundTruthFrame(0, -1),
+            GroundTruthFrame(0, -1),
+            GroundTruthFrame(10, 0),
+            GroundTruthFrame(20, 0),
+        ]
+
+        initial_window = label_window(
+            0, 15, frames, no_slip_threshold=0.5
+        )
+        later_window = label_window(
+            11, 19, frames, no_slip_threshold=0.5
+        )
+
+        self.assertEqual(initial_window.label, -1)
+        self.assertEqual(
+            initial_window.method, "initial_aruco_timestamp_unknown"
+        )
+        self.assertEqual(later_window.label, 0)
+
     def test_one_gt_timestamp_weights_overlapping_neighbor_intervals(self):
         frames = [
             GroundTruthFrame(0, 0),

@@ -337,6 +337,7 @@ def run_pipeline(config_path: Path) -> None:
             "log_transform",
             "power_floor",
             "bands",
+            "sensor_overrides",
         )
         if not isinstance(prepared_spectral_settings, dict) or any(
             prepared_spectral_settings.get(key) != current_spectral_settings[key]
