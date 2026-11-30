@@ -36,7 +36,7 @@ STAGE_DESCRIPTIONS = {
     "plot_sensor_windows": "Create sensor-window review plots",
     "prepare_detection_data": "Extract features and exclude unknown training labels",
     "train_detection": "Train the configured slip detector models",
-    "test_detection": "Evaluate detectors and create the results plot",
+    "test_detection": "Evaluate trained models and create the results plot",
 }
 
 
@@ -258,11 +258,6 @@ def run_pipeline(config_path: Path) -> None:
         no_gt_inside_method = str(
             labeling.get("no_gt_inside_method", "latest_previous_gt")
         )
-        no_slip_feature_threshold = float(
-            detection_test["no_slip_feature_threshold"]
-        )
-        slip_feature_threshold = float(detection_test["slip_feature_threshold"])
-        threshold_feature = str(detection_test["threshold_feature"])
         test_size = float(detection_test["test_size"])
         random_state = int(detection_test["random_state"])
         logistic_regression_max_iter = int(
@@ -435,9 +430,6 @@ def run_pipeline(config_path: Path) -> None:
                 manifest_path,
                 model_path,
                 detection_dir,
-                no_slip_feature_threshold,
-                slip_feature_threshold,
-                threshold_feature,
                 spectral_model_path if spectral_power_enabled else None,
             )
         elif stage == "plot_sensor_windows":

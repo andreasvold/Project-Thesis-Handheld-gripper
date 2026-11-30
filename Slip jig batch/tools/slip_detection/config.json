@@ -82,9 +82,6 @@
       }
     },
     "test": {
-      "no_slip_feature_threshold": 10000,
-      "slip_feature_threshold": 100000,
-      "threshold_feature": "ac_rms",
       "test_size": 0.2,
       "random_state": 42
     }

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Evaluate trained and threshold slip detectors and plot held-out results.
+"""Evaluate trained slip classifiers and plot held-out results.
 
 Example:
     python tools/slip_detection/scripts/detection/test_detection.py \
         --prepared-data "data/Detection results/example_detection_prepared.csv" \
         --manifest "data/Detection results/example_detection_manifest.json" \
-        --model "data/Detection results/example_detection_model.joblib" \
-        --no-slip-threshold 0.2 --slip-threshold 0.8
+        --model "data/Detection results/example_detection_model.joblib"
 """
 
 import argparse
@@ -33,14 +32,6 @@ from sklearn.metrics import (
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_OUTPUT_DIR = HERE.parents[1] / "data" / "Detection results"
-THRESHOLD_FEATURES = (
-    "rms",
-    "ac_rms",
-    "std",
-    "mean_abs_ac",
-    "peak_to_peak",
-    "max_abs_ac",
-)
 CHANNEL_FEATURES = (
     "mean",
     "rms",
@@ -80,19 +71,11 @@ OUTPUT_METADATA = (
 )
 
 
-def threshold_prediction(score: float, no_slip_threshold: float, slip_threshold: float) -> int:
-    if score <= no_slip_threshold:
-        return 0
-    if score >= slip_threshold:
-        return 1
-    return -1
-
-
 def _metrics(y_true: Sequence[int], y_pred: Sequence[int]) -> Dict[str, object]:
     confusion = [
         [sum(actual == true_label and predicted == predicted_label
              for actual, predicted in zip(y_true, y_pred))
-         for predicted_label in (0, 1, -1)]
+         for predicted_label in (0, 1)]
         for true_label in (0, 1)
     ]
     return {
@@ -101,8 +84,7 @@ def _metrics(y_true: Sequence[int], y_pred: Sequence[int]) -> Dict[str, object]:
         "precision_slip": precision_score(y_true, y_pred, pos_label=1, zero_division=0),
         "recall_slip": recall_score(y_true, y_pred, pos_label=1, zero_division=0),
         "f1_slip": f1_score(y_true, y_pred, pos_label=1, zero_division=0),
-        "prediction_coverage": sum(prediction in (0, 1) for prediction in y_pred) / len(y_pred),
-        "confusion_matrix_true_rows_0_1_pred_columns_0_1_minus1": confusion,
+        "confusion_matrix_true_rows_0_1_pred_columns_0_1": confusion,
     }
 
 
@@ -110,10 +92,8 @@ def _write_detection_plot(
     path: Path,
     summary: Dict[str, object],
 ) -> None:
-    threshold_config = summary["threshold_algorithm"]
     logistic_config = summary["logistic_regression"]
     split = summary["split"]
-    threshold_metrics = threshold_config["metrics_on_known_test_windows"]
     logistic_metrics = logistic_config["metrics"]
     metric_names = (
         "accuracy",
@@ -121,7 +101,6 @@ def _write_detection_plot(
         "precision_slip",
         "recall_slip",
         "f1_slip",
-        "prediction_coverage",
     )
     metric_labels = (
         "Accuracy",
@@ -129,19 +108,15 @@ def _write_detection_plot(
         "Precision",
         "Recall",
         "F1",
-        "Coverage",
     )
-    methods = [
-        ("Threshold", threshold_metrics),
-        ("Logistic regression", logistic_metrics),
-    ]
+    methods = [("Logistic regression", logistic_metrics)]
     spectral_config = summary.get("spectral_power_model")
     if spectral_config is not None:
         methods.append(
             ("Logistic regression spectral power", spectral_config["metrics"])
         )
-    confusion_key = "confusion_matrix_true_rows_0_1_pred_columns_0_1_minus1"
-    predicted_labels = ("No-slip", "Slip", "Ambiguous")
+    confusion_key = "confusion_matrix_true_rows_0_1_pred_columns_0_1"
+    predicted_labels = ("No-slip", "Slip")
     true_labels = ("No-slip", "Slip")
 
     figure = plt.figure(figsize=(6 * len(methods) + 2, 8))
@@ -281,11 +256,6 @@ def _write_detection_plot(
         if gt_count not in ("0", "1")
     )
     detection_lines = [
-        (
-            f"Threshold detector: {threshold_config['feature']} | "
-            f"no-slip <= {threshold_config['no_slip_threshold_inclusive']:g} | "
-            f"slip >= {threshold_config['slip_threshold_inclusive']:g}"
-        ),
         f"Split: {split['strategy']}; test size={split['test_size']:.0%}",
         f"Windows: train={summary['train_test_window_count']['train']}, "
         f"test={summary['train_test_window_count']['test']}, "
@@ -398,9 +368,6 @@ def run_test(
     manifest_path: Path,
     model_path: Path,
     output_dir: Path,
-    no_slip_threshold: float,
-    slip_threshold: float,
-    threshold_feature: str,
     spectral_model_path: Path | None = None,
 ) -> Tuple[Path, Path]:
     if not prepared_path.is_file():
@@ -411,13 +378,6 @@ def run_test(
         raise ValueError(f"trained model not found: {model_path}")
     if spectral_model_path is not None and not spectral_model_path.is_file():
         raise ValueError(f"trained spectral-power model not found: {spectral_model_path}")
-    if threshold_feature not in THRESHOLD_FEATURES:
-        raise ValueError(f"threshold feature must be one of {THRESHOLD_FEATURES}")
-    if not (math.isfinite(no_slip_threshold) and math.isfinite(slip_threshold)):
-        raise ValueError("thresholds must be finite numbers")
-    if no_slip_threshold >= slip_threshold:
-        raise ValueError("no-slip threshold must be lower than slip threshold")
-
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
@@ -513,10 +473,6 @@ def run_test(
                     name: float(source_row[name])
                     for name in spectral_feature_names
                 }
-                threshold_features = {
-                    name: float(source_row[f"threshold_{name}"])
-                    for name in THRESHOLD_FEATURES
-                }
             except (KeyError, TypeError, ValueError) as error:
                 raise ValueError(
                     f"{prepared_path}:{line_number}: invalid prepared row: {error}"
@@ -549,7 +505,6 @@ def run_test(
                     },
                     "features": features,
                     "spectral_features": spectral_features,
-                    "threshold_features": threshold_features,
                 }
             )
     if not rows:
@@ -641,19 +596,6 @@ def run_test(
     y_test = [row["label"] for row in known_test_rows]
     logistic_metrics = _metrics(y_test, known_test_predictions)
 
-    comparison_labels = [row["label"] for row in known_test_rows]
-    comparison_threshold_predictions = [
-        threshold_prediction(
-            row["threshold_features"][threshold_feature],
-            no_slip_threshold,
-            slip_threshold,
-        )
-        for row in known_test_rows
-    ]
-    threshold_metrics = _metrics(
-        comparison_labels, comparison_threshold_predictions
-    )
-
     output_dir.mkdir(parents=True, exist_ok=True)
     prefix = f"{input_path.stem}_detection"
     predictions_path = output_dir / f"{prefix}_predictions.csv"
@@ -668,8 +610,6 @@ def run_test(
         metadata_names
         + [
             "true_label",
-            "threshold_score",
-            "threshold_prediction",
             "logistic_prediction",
             "logistic_probability_slip",
         ]
@@ -694,12 +634,6 @@ def run_test(
             result = {
                 **{name: row["metadata"].get(name, "") for name in metadata_names},
                 "true_label": row["label"],
-                "threshold_score": row["threshold_features"][threshold_feature],
-                "threshold_prediction": threshold_prediction(
-                    row["threshold_features"][threshold_feature],
-                    no_slip_threshold,
-                    slip_threshold,
-                ),
                 "logistic_prediction": logistic_prediction,
                 "logistic_probability_slip": logistic_probability,
             }
@@ -1080,14 +1014,6 @@ def run_test(
         "train_test_window_count": train_test_window_count,
         "channel_names": list(channels),
         "features_per_channel": list(CHANNEL_FEATURES),
-        "threshold_algorithm": {
-            "feature": threshold_feature,
-            "feature_aggregation": "mean across sensor channels",
-            "no_slip_threshold_inclusive": no_slip_threshold,
-            "slip_threshold_inclusive": slip_threshold,
-            "between_thresholds_prediction": -1,
-            "metrics_on_known_test_windows": threshold_metrics,
-        },
         "logistic_regression": {
             "features": logistic_feature_names,
             "standardized": True,
@@ -1117,7 +1043,6 @@ def run_test(
         }
     _write_detection_plot(plot_path, summary)
     metrics_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(f"Threshold metrics: {threshold_metrics}")
     print(
         f"Logistic regression training accuracy: {logistic_training_accuracy:.3f}; "
         f"held-out test metrics: {logistic_metrics}"
@@ -1139,24 +1064,6 @@ def main() -> None:
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--spectral-model", type=Path)
     parser.add_argument(
-        "--no-slip-threshold",
-        type=float,
-        required=True,
-        help="threshold feature at or below which windows are no-slip",
-    )
-    parser.add_argument(
-        "--slip-threshold",
-        type=float,
-        required=True,
-        help="threshold feature at or above which windows are slip",
-    )
-    parser.add_argument(
-        "--threshold-feature",
-        choices=THRESHOLD_FEATURES,
-        default="ac_rms",
-        help="aggregate statistic used by the threshold detector (default: ac_rms)",
-    )
-    parser.add_argument(
         "--output-dir",
         type=Path,
         default=DEFAULT_OUTPUT_DIR,
@@ -1169,9 +1076,6 @@ def main() -> None:
             args.manifest,
             args.model,
             args.output_dir,
-            args.no_slip_threshold,
-            args.slip_threshold,
-            args.threshold_feature,
             args.spectral_model,
         )
     except (OSError, ValueError, RuntimeError) as error:

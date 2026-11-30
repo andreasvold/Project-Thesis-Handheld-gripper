@@ -18,14 +18,6 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_OUTPUT_DIR = HERE.parents[1] / "data" / "Detection results"
 SAMPLE_COLUMN = re.compile(r"^(?P<channel>.+)_sample_(?P<index>\d+)$")
 TIMESTAMP_COLUMN = re.compile(r"^timestamp_ms_sample_(?P<index>\d+)$")
-THRESHOLD_FEATURES = (
-    "rms",
-    "ac_rms",
-    "std",
-    "mean_abs_ac",
-    "peak_to_peak",
-    "max_abs_ac",
-)
 CHANNEL_FEATURES = (
     "mean",
     "rms",
@@ -111,9 +103,8 @@ def _channel_columns(fieldnames: Sequence[str]) -> Dict[str, List[Tuple[int, str
 def _features_for_row(
     row: Dict[str, str],
     channels: Dict[str, List[Tuple[int, str]]],
-) -> Tuple[Dict[str, float], Dict[str, float]]:
+) -> Dict[str, float]:
     features = {}
-    threshold_values = {name: [] for name in THRESHOLD_FEATURES}
     for channel, indexed_columns in channels.items():
         try:
             values = [float(row[column]) for _, column in indexed_columns]
@@ -138,13 +129,8 @@ def _features_for_row(
         }
         for name, value in channel_features.items():
             features[f"{channel}__{name}"] = value
-        for name in THRESHOLD_FEATURES:
-            threshold_values[name].append(channel_features[name])
 
-    aggregate_thresholds = {
-        name: statistics.mean(values) for name, values in threshold_values.items()
-    }
-    return features, aggregate_thresholds
+    return features
 
 
 def validate_spectral_power_config(config: Dict[str, Any]) -> Dict[str, Any]:
@@ -370,7 +356,7 @@ def _read_windows(
                 raise ValueError(f"{path}:{line_number}: invalid window metadata") from error
             if label not in (-1, 0, 1):
                 raise ValueError(f"{path}:{line_number}: label must be -1, 0 or 1")
-            features, threshold_features = _features_for_row(row, channels)
+            features = _features_for_row(row, channels)
             spectral_features = (
                 _spectral_features_for_row(
                     row,
@@ -389,7 +375,6 @@ def _read_windows(
                     "metadata": {name: row.get(name, "") for name in metadata_names},
                     "features": features,
                     "spectral_features": spectral_features,
-                    "threshold_features": threshold_features,
                 }
             )
     if not rows:
@@ -558,11 +543,9 @@ def prepare_data(
     prefix = f"{input_path.stem}_detection"
     prepared_path = output_dir / f"{prefix}_prepared.csv"
     manifest_path = output_dir / f"{prefix}_manifest.json"
-    threshold_fields = [f"threshold_{name}" for name in THRESHOLD_FEATURES]
     output_fields = (
         ["split", "label"]
         + metadata_names
-        + threshold_fields
         + feature_names
         + spectral_feature_names
     )
@@ -574,10 +557,6 @@ def prepare_data(
                 "split": row["split"],
                 "label": row["label"],
                 **row["metadata"],
-                **{
-                    f"threshold_{name}": value
-                    for name, value in row["threshold_features"].items()
-                },
                 **row["features"],
                 **row["spectral_features"],
             }
@@ -670,7 +649,6 @@ def prepare_data(
             else {"enabled": False}
         ),
         "channel_names": list(channels),
-        "threshold_features": list(THRESHOLD_FEATURES),
         "metadata_fields": metadata_names,
         "split": {
             "strategy": "GroupShuffleSplit by trial",

@@ -1,0 +1,32 @@
+{
+  "prepared_csv": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\data\\Detection results\\dry\\PiezoFilm\\groovePLA\\groovePLA_PiezoFilm_Silicone_5mm_doublesidedtape_N64_detection_prepared.csv",
+  "model_file": "groovePLA_PiezoFilm_Silicone_5mm_doublesidedtape_N64_detection_model.joblib",
+  "algorithm": "standardized logistic regression",
+  "max_iter": 1000,
+  "random_state": 42,
+  "feature_names": [
+    "value__ac_rms"
+  ],
+  "feature_types": [
+    "ac_rms"
+  ],
+  "training_window_count": 420,
+  "training_accuracy": 0.861904761904762,
+  "training_loss_plot": "training_loss_plots\\groovePLA_PiezoFilm_Silicone_5mm_doublesidedtape_N64_logistic_regression_training_loss.png",
+  "loss_optimizer_iterations": 8,
+  "loss_optimizer_converged": true,
+  "training_label_counts": {
+    "no_slip": 210,
+    "slip": 210
+  },
+  "training_trials": [
+    2,
+    3,
+    4,
+    5,
+    7,
+    8,
+    9,
+    11
+  ]
+}

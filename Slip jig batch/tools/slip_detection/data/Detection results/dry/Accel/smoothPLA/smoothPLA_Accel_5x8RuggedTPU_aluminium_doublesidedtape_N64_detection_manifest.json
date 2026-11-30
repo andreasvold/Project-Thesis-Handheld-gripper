@@ -1,0 +1,175 @@
+{
+  "input_csv": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\data\\Labeled dry\\dry\\Accel\\smoothPLA\\smoothPLA_Accel_5x8RuggedTPU_aluminium_doublesidedtape_N64.csv",
+  "prepared_csv": "smoothPLA_Accel_5x8RuggedTPU_aluminium_doublesidedtape_N64_detection_prepared.csv",
+  "ground_truth_velocity": {
+    "method": "signed dx velocity between consecutive camera frames; labels use its magnitude",
+    "velocity_unit": "dx units per millisecond",
+    "sigma_multiplier": 3.0,
+    "threshold_formula": "mean(abs(static_velocity)) + sigma_multiplier * sample_std(abs(static_velocity))",
+    "configured_override_dx_per_ms": 0.001,
+    "threshold_dx_per_ms": 0.001,
+    "threshold_source": "absolute_override",
+    "noise_mean_abs_velocity_dx_per_ms": 0.0,
+    "noise_std_abs_velocity_dx_per_ms": 0.0,
+    "static_reference": "Static_Accel_5x8RuggedTPU_aluminium_doublesidedtape.txt",
+    "static_valid_intervals": 364
+  },
+  "training_sampling": {
+    "balance_override_noslipmax": true,
+    "configured_slip_count": null,
+    "configured_no_slip_count": null,
+    "requested_slip_count": 297,
+    "requested_no_slip_count": 297,
+    "oversampled_slip_duplicates": 136,
+    "actual_slip_count": 297,
+    "actual_no_slip_count": 297,
+    "random_state": 42
+  },
+  "feature_names": [
+    "ax__ac_rms",
+    "ax__max",
+    "ax__max_abs_ac",
+    "ax__mean",
+    "ax__mean_abs_ac",
+    "ax__min",
+    "ax__peak_to_peak",
+    "ax__rms",
+    "ax__std",
+    "ay__ac_rms",
+    "ay__max",
+    "ay__max_abs_ac",
+    "ay__mean",
+    "ay__mean_abs_ac",
+    "ay__min",
+    "ay__peak_to_peak",
+    "ay__rms",
+    "ay__std",
+    "az__ac_rms",
+    "az__max",
+    "az__max_abs_ac",
+    "az__mean",
+    "az__mean_abs_ac",
+    "az__min",
+    "az__peak_to_peak",
+    "az__rms",
+    "az__std"
+  ],
+  "spectral_feature_names": [
+    "ax__spectral_power__125_281Hz",
+    "ax__spectral_power__281_438Hz",
+    "ax__spectral_power__438_594Hz",
+    "ax__spectral_power__594_750Hz",
+    "ax__spectral_power__750_906Hz",
+    "ay__spectral_power__125_281Hz",
+    "ay__spectral_power__281_438Hz",
+    "ay__spectral_power__438_594Hz",
+    "ay__spectral_power__594_750Hz",
+    "ay__spectral_power__750_906Hz",
+    "az__spectral_power__125_281Hz",
+    "az__spectral_power__281_438Hz",
+    "az__spectral_power__438_594Hz",
+    "az__spectral_power__594_750Hz",
+    "az__spectral_power__750_906Hz"
+  ],
+  "spectral_power": {
+    "enabled": true,
+    "sample_rate_hz": 2000.0,
+    "window_function": "hann",
+    "remove_mean": true,
+    "log_transform": true,
+    "power_floor": 1e-20,
+    "bands": [
+      {
+        "name": "125_281Hz",
+        "low_hz": 125.0,
+        "high_hz": 281.25
+      },
+      {
+        "name": "281_438Hz",
+        "low_hz": 281.25,
+        "high_hz": 437.5
+      },
+      {
+        "name": "438_594Hz",
+        "low_hz": 437.5,
+        "high_hz": 593.75
+      },
+      {
+        "name": "594_750Hz",
+        "low_hz": 593.75,
+        "high_hz": 750.0
+      },
+      {
+        "name": "750_906Hz",
+        "low_hz": 750.0,
+        "high_hz": 906.25
+      }
+    ],
+    "logistic_regression": {
+      "C": 1.0,
+      "max_iter": 1000,
+      "class_weight": null
+    }
+  },
+  "channel_names": [
+    "ax",
+    "ay",
+    "az"
+  ],
+  "metadata_fields": [
+    "trial",
+    "window_index",
+    "sensor",
+    "window_size",
+    "first_sensor_index",
+    "last_sensor_index",
+    "start_time_ms",
+    "end_time_ms",
+    "gt_rows_inside",
+    "gt_overlap_ms",
+    "slip_overlap_fraction",
+    "no_slip_overlap_fraction",
+    "slip_overlap_threshold",
+    "no_slip_overlap_threshold",
+    "inside_gt_label",
+    "next_future_gt_label",
+    "gt_frame_count",
+    "gt_unknown_frame_count",
+    "gt_unknown_frames_discarded",
+    "gt_interval_count_all_frames",
+    "gt_interval_count_known_frames_only",
+    "gt_mean_interval_ms_all_frames",
+    "gt_mean_interval_ms_known_frames_only",
+    "label_method"
+  ],
+  "split": {
+    "strategy": "GroupShuffleSplit by trial",
+    "test_size": 0.2,
+    "random_state": 42,
+    "train_trials": [
+      2,
+      3,
+      4,
+      5,
+      7,
+      8,
+      9,
+      11
+    ],
+    "test_trials": [
+      1,
+      6,
+      10
+    ]
+  },
+  "window_counts": {
+    "total": 994,
+    "train": 760,
+    "test": 234,
+    "known_train": 594,
+    "known_test": 193,
+    "unknown_train_excluded": 102,
+    "known_train_sampled_out": 64,
+    "unknown_test_retained": 41
+  }
+}

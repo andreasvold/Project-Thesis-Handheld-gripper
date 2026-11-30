@@ -123,9 +123,6 @@ class RunPipelineTests(unittest.TestCase):
                         "random_state": 42,
                     },
                     "test": {
-                        "no_slip_feature_threshold": 0.4,
-                        "slip_feature_threshold": 0.5,
-                        "threshold_feature": "ac_rms",
                         "test_size": 0.2,
                         "random_state": 42,
                     },
@@ -192,9 +189,6 @@ class RunPipelineTests(unittest.TestCase):
                         },
                     },
                     "test": {
-                        "no_slip_feature_threshold": 0.4,
-                        "slip_feature_threshold": 0.5,
-                        "threshold_feature": "ac_rms",
                         "test_size": 0.2,
                         "random_state": 42,
                     },

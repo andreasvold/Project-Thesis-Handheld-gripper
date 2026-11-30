@@ -1,0 +1,85 @@
+{
+  "prepared_csv": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\data\\Detection results\\dry\\Accel\\groovePLA\\groovePLA_Accel_5x8RuggedTPU_aluminium_doublesidedtape_N64_detection_prepared.csv",
+  "model_file": "groovePLA_Accel_5x8RuggedTPU_aluminium_doublesidedtape_N64_detection_spectral_power_model.joblib",
+  "algorithm": "standardized logistic regression on spectral band power",
+  "max_iter": 1000,
+  "regularization_C": 1.0,
+  "class_weight": null,
+  "random_state": 42,
+  "feature_names": [
+    "ax__spectral_power__125_281Hz",
+    "ax__spectral_power__281_438Hz",
+    "ax__spectral_power__438_594Hz",
+    "ax__spectral_power__594_750Hz",
+    "ax__spectral_power__750_906Hz",
+    "ay__spectral_power__125_281Hz",
+    "ay__spectral_power__281_438Hz",
+    "ay__spectral_power__438_594Hz",
+    "ay__spectral_power__594_750Hz",
+    "ay__spectral_power__750_906Hz",
+    "az__spectral_power__125_281Hz",
+    "az__spectral_power__281_438Hz",
+    "az__spectral_power__438_594Hz",
+    "az__spectral_power__594_750Hz",
+    "az__spectral_power__750_906Hz"
+  ],
+  "spectral_power_settings": {
+    "enabled": true,
+    "sample_rate_hz": 2000.0,
+    "window_function": "hann",
+    "remove_mean": true,
+    "log_transform": true,
+    "power_floor": 1e-20,
+    "bands": [
+      {
+        "name": "125_281Hz",
+        "low_hz": 125.0,
+        "high_hz": 281.25
+      },
+      {
+        "name": "281_438Hz",
+        "low_hz": 281.25,
+        "high_hz": 437.5
+      },
+      {
+        "name": "438_594Hz",
+        "low_hz": 437.5,
+        "high_hz": 593.75
+      },
+      {
+        "name": "594_750Hz",
+        "low_hz": 593.75,
+        "high_hz": 750.0
+      },
+      {
+        "name": "750_906Hz",
+        "low_hz": 750.0,
+        "high_hz": 906.25
+      }
+    ],
+    "logistic_regression": {
+      "C": 1.0,
+      "max_iter": 1000,
+      "class_weight": null
+    }
+  },
+  "training_window_count": 806,
+  "training_accuracy": 0.8498759305210918,
+  "training_loss_plot": "training_loss_plots\\groovePLA_Accel_5x8RuggedTPU_aluminium_doublesidedtape_N64_spectral_power_logistic_regression_training_loss.png",
+  "loss_optimizer_iterations": 17,
+  "loss_optimizer_converged": true,
+  "training_label_counts": {
+    "no_slip": 403,
+    "slip": 403
+  },
+  "training_trials": [
+    2,
+    3,
+    4,
+    5,
+    7,
+    8,
+    9,
+    11
+  ]
+}

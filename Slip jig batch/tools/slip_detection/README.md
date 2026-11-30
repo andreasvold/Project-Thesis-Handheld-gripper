@@ -124,8 +124,8 @@ windows from held-out trials still receive predictions in the prediction CSV.
   excluded training windows and oversampled slip duplicates.
 - The time-domain and optional spectral-power logistic-regression models use
   the sampled training data. Evaluation uses the same held-out trials for the
-  threshold detector and enabled models; known test rows drive metrics, while
-  unknown test rows still receive predictions. Metrics include balanced
+  enabled models; known test rows drive metrics, while unknown test rows still
+  receive predictions. Metrics include balanced
   accuracy, the mean of slip and no-slip recall; 50% is chance-level regardless
   of class imbalance. The comparison plot annotates the balanced-accuracy
   percentages on the logistic-regression and spectral-model bars.
@@ -143,16 +143,13 @@ Detection is split into three scripts under `scripts/detection/`:
 2. `train_detection.py` fits the configured time-domain logistic-regression
    model and the optional spectral-power classifier, saving reusable model
    artifacts.
-3. `test_detection.py` evaluates the threshold detector and trained models on
+3. `test_detection.py` evaluates the trained models on
    the held-out trials, then writes predictions, metrics, and a comparison plot.
 
-The test stage compares the trained classifier with a configurable threshold
-detector over an aggregate window feature. The default is centered RMS
-(`ac_rms`); other choices include RMS, standard deviation, mean absolute
-centered value, peak-to-peak, and maximum absolute centered value. Per-channel
-feature values are averaged. Scores at or below the no-slip threshold are
-no-slip; scores at or above the slip threshold are slip; scores between them
-are ambiguous.
+The evaluation reports accuracy, balanced accuracy, precision, recall, and F1
+for each enabled classifier. Confusion matrices show only the no-slip and slip
+classes. The plot annotates balanced-accuracy values for the logistic
+regression models.
 
 The spectral-power model is a separate logistic-regression classifier trained
 on each channel's power in the configured frequency bands. The
@@ -224,7 +221,7 @@ Run a single step directly when tuning or rerunning the detector:
 
 Use the configured pipeline (`main.py`) when preparing/training the spectral
 model; it applies the `detection.train.spectral_power` settings to the
-prepared feature data and evaluates the third model.
+prepared feature data and evaluates both configured classifiers.
 
 ```powershell
 .\.venv\Scripts\python.exe tools\slip_detection\scripts\detection\clean_detection_data.py `
@@ -237,8 +234,7 @@ prepared feature data and evaluates the third model.
 .\.venv\Scripts\python.exe tools\slip_detection\scripts\detection\test_detection.py `
   --prepared-data "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20_detection_prepared.csv" `
   --manifest "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20_detection_manifest.json" `
-  --model "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20_detection_model.joblib" `
-  --no-slip-threshold 0.1 --slip-threshold 0.5 --threshold-feature ac_rms
+  --model "tools\slip_detection\data\Detection results\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20_detection_model.joblib"
 ```
 
 Change training behavior in `scripts/detection/train_detection.py`, and adjust
@@ -252,7 +248,7 @@ than silently falling back to a window-level split.
 condition-named GT and capture files, while the sensor block is detected from
 those capture files. `labeling` controls sensor window size and GT-to-window
 label rules, and `detection.train` / `detection.test` separate classifier
-training parameters from holdout and threshold-evaluation parameters. `paths`,
+training parameters from holdout-evaluation parameters. `paths`,
 `ground_truth`, and `plots` configure their respective stages. Its `run_steps`
 list selects which stages to run: `generate_gt_dry`, `label_sensor_windows`,
 `plot_sensor_windows`, `prepare_detection_data`, `train_detection`, and
@@ -262,17 +258,16 @@ configured stages from the repository root or any other working directory:
 `detection.train.features` selects logistic-regression feature types across
 every sensor channel. Available types are `mean`, `rms`, `ac_rms`, `std`,
 `mean_abs_ac`, `peak_to_peak`, `min`, `max`, and `max_abs_ac`; remove entries
-to use fewer time-domain features. The threshold detector has its own feature
-setting under `detection.test.threshold_feature`. Changing spectral settings
-requires rerunning `prepare_detection_data`, `train_detection`, and
-`test_detection` so the prepared band-power columns and model stay in sync.
+to use fewer time-domain features. Changing spectral settings requires
+rerunning `prepare_detection_data`, `train_detection`, and `test_detection` so
+the prepared band-power columns and model stay in sync.
 
 ```powershell
 .\.venv\Scripts\python.exe tools\slip_detection\main.py
 ```
 
 Stages always run in this order: GT generation, window labeling, window
-plotting, data preparation, training, then detector testing and plotting. For
+plotting, data preparation, training, then model evaluation and plotting. For
 example, to rerun only training and testing from previously prepared data:
 
 ```json

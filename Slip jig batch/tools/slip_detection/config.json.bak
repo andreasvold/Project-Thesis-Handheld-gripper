@@ -1,0 +1,125 @@
+{
+  "run_steps": [
+    "generate_gt_dry",
+    "label_sensor_windows",
+    "plot_sensor_windows",
+    "prepare_detection_data",
+    "train_detection",
+    "test_detection"
+  ],
+  "paths": {
+    "captures_dir": "../captures/dry",
+    "ground_truth_dir": "data/GT dry/dry/PiezoFilm/groovePLA",
+    "labeled_dir": "data/Labeled dry/dry/PiezoFilm/groovePLA",
+    "detection_dir": "data/Detection results/dry/PiezoFilm/groovePLA",
+    "plots_dir": "data/Window plots/dry/PiezoFilm/groovePLA"
+  },
+  "ground_truth": {
+    "sigma_multiplier": 3.0,
+    "expected_trials": 11,
+    "threshold_dx_per_ms": 0.001
+  },
+  "dataset": {
+    "condition": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape"
+  },
+  "labeling": {
+    "window_size": 128,
+    "slip_overlap_threshold": 0.99,
+    "no_slip_overlap_threshold": 0.99,
+    "no_gt_inside_method": "next_future_gt"
+  },
+  "detection": {
+    "train": {
+      "logistic_regression_max_iter": 1000,
+      "random_state": 42,
+      "features": [
+        "ac_rms"
+      ],
+      "training_sampling": {
+        "balance_override_noslipmax": true,
+        "slip_count": null,
+        "no_slip_count": null
+      },
+      "spectral_power": {
+        "enabled": true,
+        "sample_rate_hz": 2000,
+        "window_function": "hann",
+        "remove_mean": true,
+        "log_transform": true,
+        "power_floor": 1e-20,
+        "bands": [
+          {
+            "name": "109_188Hz",
+            "low_hz": 109.375,
+            "high_hz": 187.5
+          },
+          {
+            "name": "188_266Hz",
+            "low_hz": 187.5,
+            "high_hz": 265.625
+          },
+          {
+            "name": "266_344Hz",
+            "low_hz": 265.625,
+            "high_hz": 343.75
+          },
+          {
+            "name": "344_422Hz",
+            "low_hz": 343.75,
+            "high_hz": 421.875
+          },
+          {
+            "name": "422_500Hz",
+            "low_hz": 421.875,
+            "high_hz": 500.0
+          },
+          {
+            "name": "500_578Hz",
+            "low_hz": 500.0,
+            "high_hz": 578.125
+          },
+          {
+            "name": "578_656Hz",
+            "low_hz": 578.125,
+            "high_hz": 656.25
+          },
+          {
+            "name": "656_734Hz",
+            "low_hz": 656.25,
+            "high_hz": 734.375
+          },
+          {
+            "name": "734_812Hz",
+            "low_hz": 734.375,
+            "high_hz": 812.5
+          },
+          {
+            "name": "812_891Hz",
+            "low_hz": 812.5,
+            "high_hz": 890.625
+          },
+          {
+            "name": "891_969Hz",
+            "low_hz": 890.625,
+            "high_hz": 968.75
+          }
+        ],
+        "logistic_regression": {
+          "C": 1.0,
+          "max_iter": 1000,
+          "class_weight": null
+        }
+      }
+    },
+    "test": {
+      "test_size": 0.2,
+      "random_state": 42
+    }
+  },
+  "plots": {
+    "mode": "random",
+    "count": 20,
+    "random_state": 42,
+    "specific_windows": []
+  }
+}

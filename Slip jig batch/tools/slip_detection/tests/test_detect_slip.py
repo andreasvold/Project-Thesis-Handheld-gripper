@@ -6,33 +6,28 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "detection"))
-from clean_detection_data import prepare_data
-from detect_slip import (
+from clean_detection_data import (
     _features_for_row,
     _channel_columns,
+    prepare_data,
+)
+from detect_slip import (
     run_detection,
-    threshold_prediction,
 )
 
 
 class SlipDetectionTests(unittest.TestCase):
-    def test_threshold_uses_separate_slip_no_slip_and_ambiguous_ranges(self):
-        self.assertEqual(threshold_prediction(0.1, 0.2, 0.8), 0)
-        self.assertEqual(threshold_prediction(0.8, 0.2, 0.8), 1)
-        self.assertEqual(threshold_prediction(0.5, 0.2, 0.8), -1)
-
     def test_features_include_centered_rms_and_peak_to_peak(self):
         channels = _channel_columns(
             ["timestamp_ms_sample_0000", "value_sample_0000", "value_sample_0001"]
         )
         row = {"value_sample_0000": "1", "value_sample_0001": "3"}
 
-        features, aggregate = _features_for_row(row, channels)
+        features = _features_for_row(row, channels)
 
         self.assertEqual(features["value__mean"], 2)
         self.assertEqual(features["value__ac_rms"], 1)
         self.assertEqual(features["value__peak_to_peak"], 2)
-        self.assertEqual(aggregate["ac_rms"], 1)
 
     def test_logistic_metrics_are_evaluated_on_held_out_trials(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -129,9 +124,6 @@ class SlipDetectionTests(unittest.TestCase):
             predictions_path, metrics_path = run_detection(
                 input_path,
                 output_dir,
-                no_slip_threshold=0.5,
-                slip_threshold=3,
-                threshold_feature="ac_rms",
                 test_size=0.33,
                 random_state=11,
                 feature_types=["ac_rms"],
@@ -152,11 +144,17 @@ class SlipDetectionTests(unittest.TestCase):
             )
 
             summary = json.loads(metrics_path.read_text(encoding="utf-8"))
-            threshold_test_metrics = summary["threshold_algorithm"][
-                "metrics_on_known_test_windows"
-            ]
-            self.assertEqual(threshold_test_metrics["accuracy"], 0.25)
-            self.assertEqual(threshold_test_metrics["balanced_accuracy"], 0.5)
+            self.assertNotIn("threshold_algorithm", summary)
+            for model_metrics in (
+                summary["logistic_regression"]["metrics"],
+                summary["spectral_power_model"]["metrics"],
+            ):
+                confusion = model_metrics[
+                    "confusion_matrix_true_rows_0_1_pred_columns_0_1"
+                ]
+                self.assertEqual(len(confusion), 2)
+                self.assertTrue(all(len(row) == 2 for row in confusion))
+                self.assertNotIn("prediction_coverage", model_metrics)
             self.assertEqual(
                 summary["logistic_regression"]["metrics"]["balanced_accuracy"],
                 1.0,
@@ -225,9 +223,6 @@ class SlipDetectionTests(unittest.TestCase):
             run_detection(
                 no_slip_majority_input,
                 oversampled_output_dir,
-                no_slip_threshold=0.5,
-                slip_threshold=3,
-                threshold_feature="ac_rms",
                 test_size=0.33,
                 random_state=11,
                 feature_types=["ac_rms"],
@@ -350,6 +345,8 @@ class SlipDetectionTests(unittest.TestCase):
             all(
                 "spectral_power_prediction" in row
                 and "spectral_power_probability_slip" in row
+                and "threshold_prediction" not in row
+                and "threshold_score" not in row
                 for row in predictions
             )
         )
