@@ -24,6 +24,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import PercentFormatter
 from sklearn.metrics import (
     accuracy_score,
+    balanced_accuracy_score,
     f1_score,
     precision_score,
     recall_score,
@@ -96,6 +97,7 @@ def _metrics(y_true: Sequence[int], y_pred: Sequence[int]) -> Dict[str, object]:
     ]
     return {
         "accuracy": accuracy_score(y_true, y_pred),
+        "balanced_accuracy": balanced_accuracy_score(y_true, y_pred),
         "precision_slip": precision_score(y_true, y_pred, pos_label=1, zero_division=0),
         "recall_slip": recall_score(y_true, y_pred, pos_label=1, zero_division=0),
         "f1_slip": f1_score(y_true, y_pred, pos_label=1, zero_division=0),
@@ -113,8 +115,22 @@ def _write_detection_plot(
     split = summary["split"]
     threshold_metrics = threshold_config["metrics_on_known_test_windows"]
     logistic_metrics = logistic_config["metrics"]
-    metric_names = ("accuracy", "precision_slip", "recall_slip", "f1_slip", "prediction_coverage")
-    metric_labels = ("Accuracy", "Precision", "Recall", "F1", "Coverage")
+    metric_names = (
+        "accuracy",
+        "balanced_accuracy",
+        "precision_slip",
+        "recall_slip",
+        "f1_slip",
+        "prediction_coverage",
+    )
+    metric_labels = (
+        "Accuracy",
+        "Balanced accuracy",
+        "Precision",
+        "Recall",
+        "F1",
+        "Coverage",
+    )
     methods = [
         ("Threshold", threshold_metrics),
         ("Logistic regression", logistic_metrics),
@@ -333,12 +349,36 @@ def _write_detection_plot(
     ]
     for offset, (method_name, metrics) in zip(offsets, methods):
         values = [metrics[name] for name in metric_names]
-        metric_axis.bar(
+        bars = metric_axis.bar(
             [position + offset for position in positions],
             values,
             width=bar_width,
             label=method_name,
         )
+        if (
+            method_name
+            in ("Logistic regression", "Logistic regression spectral power")
+        ):
+            balanced_accuracy_bar = bars[metric_names.index("balanced_accuracy")]
+            value = balanced_accuracy_bar.get_height()
+            metric_axis.annotate(
+                f"{value:.0%}",
+                (
+                    balanced_accuracy_bar.get_x()
+                    + balanced_accuracy_bar.get_width() / 2,
+                    max(value - 0.05, 0.01),
+                ),
+                ha="center",
+                va="bottom",
+                fontsize=8,
+                fontweight="bold",
+                bbox={
+                    "boxstyle": "round,pad=0.15",
+                    "facecolor": "white",
+                    "edgecolor": "none",
+                    "alpha": 0.85,
+                },
+            )
     metric_axis.set_title(
         "Held-out test metrics",
         fontsize=11,
@@ -483,7 +523,12 @@ def run_test(
                 ) from error
             if label not in (-1, 0, 1):
                 raise ValueError(f"{prepared_path}:{line_number}: invalid label")
-            if source_row["split"] not in ("train", "test", "excluded_unknown"):
+            if source_row["split"] not in (
+                "train",
+                "test",
+                "excluded_unknown",
+                "excluded_training_sample",
+            ):
                 raise ValueError(f"{prepared_path}:{line_number}: invalid split")
             if any(not math.isfinite(value) for value in features.values()):
                 raise ValueError(f"{prepared_path}:{line_number}: non-finite feature")
@@ -510,10 +555,15 @@ def run_test(
     if not rows:
         raise ValueError(f"{prepared_path}: no prepared windows found")
     train_rows = [
-        row for row in rows if row["split"] in ("train", "excluded_unknown")
+        row
+        for row in rows
+        if row["split"]
+        in ("train", "excluded_unknown", "excluded_training_sample")
     ]
     test_rows = [row for row in rows if row["split"] == "test"]
-    known_train_rows = [row for row in train_rows if row["label"] in (0, 1)]
+    known_train_rows = [
+        row for row in train_rows if row["split"] == "train" and row["label"] in (0, 1)
+    ]
     known_test_rows = [row for row in test_rows if row["label"] in (0, 1)]
     if not known_test_rows or {row["label"] for row in known_test_rows} != {0, 1}:
         raise ValueError("test dataset must contain known labels 0 and 1")

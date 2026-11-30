@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "detection"))
+from clean_detection_data import prepare_data
 from detect_slip import (
     _features_for_row,
     _channel_columns,
@@ -72,7 +73,7 @@ class SlipDetectionTests(unittest.TestCase):
                 writer.writeheader()
                 for trial in range(1, 7):
                     for window_index, (label, value) in enumerate(
-                        [(0, 1), (0, 1.2), (1, 8), (1, 10), (-1, 4)]
+                        [(0, 1), (1, 8), (1, 9), (1, 10), (-1, 4)]
                     ):
                         writer.writerow(
                             {
@@ -147,13 +148,120 @@ class SlipDetectionTests(unittest.TestCase):
                         "max_iter": 5000,
                     },
                 },
+                balance_override_noslipmax=True,
             )
 
             summary = json.loads(metrics_path.read_text(encoding="utf-8"))
+            threshold_test_metrics = summary["threshold_algorithm"][
+                "metrics_on_known_test_windows"
+            ]
+            self.assertEqual(threshold_test_metrics["accuracy"], 0.25)
+            self.assertEqual(threshold_test_metrics["balanced_accuracy"], 0.5)
+            self.assertEqual(
+                summary["logistic_regression"]["metrics"]["balanced_accuracy"],
+                1.0,
+            )
+            self.assertEqual(
+                summary["spectral_power_model"]["metrics"]["balanced_accuracy"],
+                0.5,
+            )
             prepared_path = output_dir / "windows_detection_prepared.csv"
             manifest_path = output_dir / "windows_detection_manifest.json"
             model_path = output_dir / "windows_detection_model.joblib"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertIn("ground_truth_velocity", manifest)
+            self.assertIsNone(manifest["ground_truth_velocity"])
+            training_sampling = manifest["training_sampling"]
+            self.assertTrue(training_sampling["balance_override_noslipmax"])
+            self.assertEqual(
+                training_sampling["actual_slip_count"],
+                training_sampling["actual_no_slip_count"],
+            )
+            self.assertEqual(
+                manifest["window_counts"]["known_train_sampled_out"],
+                9,
+            )
+            self.assertEqual(manifest["window_counts"]["test"], 10)
+            _, limited_manifest_path = prepare_data(
+                input_path,
+                output_dir / "limited",
+                test_size=0.33,
+                random_state=11,
+                training_slip_count=1,
+                training_no_slip_count=2,
+            )
+            limited_manifest = json.loads(
+                limited_manifest_path.read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                limited_manifest["training_sampling"]["actual_slip_count"],
+                1,
+            )
+            self.assertEqual(
+                limited_manifest["training_sampling"]["actual_no_slip_count"],
+                2,
+            )
+            self.assertEqual(limited_manifest["window_counts"]["test"], 10)
+
+            no_slip_majority_input = output_dir / "no_slip_majority.csv"
+            with input_path.open(newline="", encoding="utf-8") as source:
+                reader = csv.DictReader(source)
+                with no_slip_majority_input.open(
+                    "w", newline="", encoding="utf-8"
+                ) as output:
+                    writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+                    writer.writeheader()
+                    for row in reader:
+                        row["label"] = (
+                            0
+                            if int(row["window_index"]) < 3
+                            else 1
+                            if int(row["window_index"]) == 3
+                            else -1
+                        )
+                        writer.writerow(row)
+
+            oversampled_output_dir = output_dir / "oversampled"
+            run_detection(
+                no_slip_majority_input,
+                oversampled_output_dir,
+                no_slip_threshold=0.5,
+                slip_threshold=3,
+                threshold_feature="ac_rms",
+                test_size=0.33,
+                random_state=11,
+                feature_types=["ac_rms"],
+                balance_override_noslipmax=True,
+            )
+            oversampled_path = (
+                oversampled_output_dir
+                / "no_slip_majority_detection_prepared.csv"
+            )
+            oversampled_manifest_path = (
+                oversampled_output_dir
+                / "no_slip_majority_detection_manifest.json"
+            )
+            oversampled_manifest = json.loads(
+                oversampled_manifest_path.read_text(encoding="utf-8")
+            )
+            oversampled_sampling = oversampled_manifest["training_sampling"]
+            self.assertEqual(oversampled_sampling["actual_slip_count"], 12)
+            self.assertEqual(oversampled_sampling["actual_no_slip_count"], 12)
+            self.assertEqual(
+                oversampled_sampling["oversampled_slip_duplicates"], 8
+            )
+            self.assertEqual(
+                oversampled_manifest["window_counts"]["known_train_sampled_out"],
+                0,
+            )
+            self.assertEqual(oversampled_manifest["window_counts"]["test"], 10)
+            with oversampled_path.open(newline="", encoding="utf-8") as prepared:
+                oversampled_rows = list(csv.DictReader(prepared))
+            self.assertEqual(
+                sum(row["split"] == "train" for row in oversampled_rows),
+                24,
+            )
+
             training_summary = json.loads(
                 (output_dir / "windows_detection_training.json").read_text(
                     encoding="utf-8"

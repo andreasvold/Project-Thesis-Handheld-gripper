@@ -259,7 +259,8 @@ class RunPipelineTests(unittest.TestCase):
                 "condition_N2.csv",
             )
             self.assertEqual(train_model_mock.call_args.args[-1], ["ac_rms"])
-            self.assertTrue(prepare_mock.call_args.args[-1]["enabled"])
+            self.assertTrue(prepare_mock.call_args.args[4]["enabled"])
+            self.assertFalse(prepare_mock.call_args.args[7])
             self.assertEqual(spectral_train_mock.call_args.args[-2], 1.0)
             self.assertEqual(
                 stage_calls,

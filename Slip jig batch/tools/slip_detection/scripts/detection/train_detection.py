@@ -222,7 +222,7 @@ def train_model(
         raise ValueError("at least two known training windows are required")
     if set(labels) != {0, 1}:
         raise ValueError("training dataset must contain both labels 0 and 1")
-    if sorted(trials) != sorted(split["train_trials"]):
+    if not set(trials).issubset(set(split["train_trials"])):
         raise ValueError("training data trials do not match the prepared-data manifest")
 
     model = make_pipeline(
@@ -377,7 +377,7 @@ def train_spectral_power_model(
         raise ValueError("at least two known training windows are required")
     if set(labels) != {0, 1}:
         raise ValueError("spectral training dataset must contain labels 0 and 1")
-    if sorted(trials) != sorted(split["train_trials"]):
+    if not set(trials).issubset(set(split["train_trials"])):
         raise ValueError("training data trials do not match the prepared-data manifest")
 
     model = make_pipeline(

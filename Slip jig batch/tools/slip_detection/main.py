@@ -215,6 +215,30 @@ def run_pipeline(config_path: Path) -> None:
         raise ValueError(
             "detection.train.features must be a non-empty list of feature names"
         )
+    training_sampling = detection_train.get("training_sampling", {})
+    if not isinstance(training_sampling, dict):
+        raise ValueError("detection.train.training_sampling must be an object")
+    balance_override_noslipmax = training_sampling.get(
+        "balance_override_noslipmax", False
+    )
+    training_slip_count = training_sampling.get("slip_count")
+    training_no_slip_count = training_sampling.get("no_slip_count")
+    if not isinstance(balance_override_noslipmax, bool):
+        raise ValueError(
+            "detection.train.training_sampling.balance_override_noslipmax "
+            "must be a boolean"
+        )
+    for name, value in (
+        ("slip_count", training_slip_count),
+        ("no_slip_count", training_no_slip_count),
+    ):
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int) or value < 0
+        ):
+            raise ValueError(
+                f"detection.train.training_sampling.{name} "
+                "must be a non-negative integer or null"
+            )
 
     captures_dir = _path(paths, "captures_dir", config_dir)
     gt_dir = _path(paths, "ground_truth_dir", config_dir)
@@ -344,6 +368,7 @@ def run_pipeline(config_path: Path) -> None:
                 sigma_multiplier,
                 expected_trials,
                 threshold_override,
+                condition,
             )
         elif stage == "label_sensor_windows":
             generate_labeled_windows(
@@ -363,6 +388,11 @@ def run_pipeline(config_path: Path) -> None:
                 test_size,
                 random_state,
                 spectral_power_config if spectral_power_enabled else None,
+                gt_csv,
+                gt_dir / "dataset_summary.json",
+                balance_override_noslipmax,
+                training_slip_count,
+                training_no_slip_count,
             )
         elif stage == "train_detection":
             train_model(

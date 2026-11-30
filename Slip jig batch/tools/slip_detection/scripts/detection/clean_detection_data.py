@@ -403,6 +403,11 @@ def prepare_data(
     test_size: float,
     random_state: int,
     spectral_power_config: Dict[str, Any] | None = None,
+    ground_truth_csv: Path | None = None,
+    ground_truth_summary: Path | None = None,
+    balance_override_noslipmax: bool = False,
+    training_slip_count: int | None = None,
+    training_no_slip_count: int | None = None,
 ) -> Tuple[Path, Path]:
     if not input_path.is_file():
         raise ValueError(f"input CSV not found: {input_path}")
@@ -464,6 +469,91 @@ def prepare_data(
         else:
             raise ValueError(f"trial {row['trial']} was not assigned to a split")
 
+    training_rows_before_sampling = [
+        row
+        for row in rows
+        if row["split"] == "train" and row["label"] in (0, 1)
+    ]
+    rows_by_label = {
+        label: [
+            row for row in training_rows_before_sampling if row["label"] == label
+        ]
+        for label in (0, 1)
+    }
+
+    if not isinstance(balance_override_noslipmax, bool):
+        raise ValueError("balance_override_noslipmax must be a boolean")
+
+    if balance_override_noslipmax:
+        available_slip_count = len(rows_by_label[1])
+        available_no_slip_count = len(rows_by_label[0])
+        requested_no_slip_count = available_no_slip_count
+        requested_slip_count = available_no_slip_count
+    else:
+        def resolve_count(name: str, value: int | None, available: int) -> int:
+            if value is None:
+                return available
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer or null")
+            if value < 0:
+                raise ValueError(f"{name} must be non-negative")
+            return min(value, available)
+
+        requested_slip_count = resolve_count(
+            "training_slip_count", training_slip_count, len(rows_by_label[1])
+        )
+        requested_no_slip_count = resolve_count(
+            "training_no_slip_count",
+            training_no_slip_count,
+            len(rows_by_label[0]),
+        )
+
+    if requested_slip_count < 1 or requested_no_slip_count < 1:
+        raise ValueError(
+            "training sampling must retain at least one slip and one no-slip window"
+        )
+
+    rng = np.random.default_rng(random_state)
+    selected_training_rows = {}
+    for label, requested_count in (
+        (1, requested_slip_count),
+        (0, requested_no_slip_count),
+    ):
+        candidates = rows_by_label[label]
+        if requested_count == len(candidates):
+            selected = candidates
+        elif requested_count == 0:
+            selected = []
+        else:
+            selected = [
+                candidates[index]
+                for index in rng.choice(
+                    len(candidates),
+                    size=requested_count,
+                    replace=(
+                        balance_override_noslipmax
+                        and label == 1
+                        and requested_count > len(candidates)
+                    ),
+                )
+            ]
+        for row in selected:
+            row_id = id(row)
+            selected_training_rows[row_id] = (
+                selected_training_rows.get(row_id, 0) + 1
+            )
+
+    oversampled_training_rows = []
+    for row in training_rows_before_sampling:
+        selected_count = selected_training_rows.get(id(row), 0)
+        if selected_count == 0:
+            row["split"] = "excluded_training_sample"
+        else:
+            oversampled_training_rows.extend(
+                dict(row) for _ in range(selected_count - 1)
+            )
+    rows.extend(oversampled_training_rows)
+
     output_dir.mkdir(parents=True, exist_ok=True)
     prefix = f"{input_path.stem}_detection"
     prepared_path = output_dir / f"{prefix}_prepared.csv"
@@ -497,9 +587,81 @@ def prepare_data(
         row for row in rows if row["split"] == "train" and row["label"] in (0, 1)
     ]
     test_rows = [row for row in rows if row["split"] == "test"]
+    ground_truth_velocity = None
+    if ground_truth_csv is not None and ground_truth_csv.is_file():
+        with ground_truth_csv.open("r", encoding="utf-8", newline="") as gt_file:
+            gt_rows = list(csv.DictReader(gt_file))
+        if gt_rows:
+            summary_manifest = {}
+            dataset_metadata = {}
+            if ground_truth_summary is not None and ground_truth_summary.is_file():
+                try:
+                    summary_manifest = json.loads(
+                        ground_truth_summary.read_text(encoding="utf-8")
+                    )
+                except json.JSONDecodeError:
+                    summary_manifest = {}
+                if isinstance(summary_manifest, dict):
+                    dataset_metadata = summary_manifest.get("datasets", {}).get(
+                        ground_truth_csv.stem,
+                        {},
+                    )
+
+            first_gt_row = gt_rows[0]
+            configured_override = summary_manifest.get(
+                "threshold_override_dx_per_ms"
+            )
+            ground_truth_velocity = {
+                "method": summary_manifest.get(
+                    "method",
+                    "signed dx velocity between consecutive camera frames; labels use its magnitude",
+                ),
+                "velocity_unit": summary_manifest.get(
+                    "velocity_unit", "dx units per millisecond"
+                ),
+                "sigma_multiplier": summary_manifest.get("sigma_multiplier"),
+                "threshold_formula": summary_manifest.get("threshold_formula"),
+                "configured_override_dx_per_ms": configured_override,
+                "threshold_dx_per_ms": float(first_gt_row["threshold_dx_per_ms"]),
+                "threshold_source": dataset_metadata.get(
+                    "threshold_source",
+                    "absolute_override"
+                    if configured_override is not None
+                    else "static_noise_estimate",
+                ),
+                "noise_mean_abs_velocity_dx_per_ms": float(
+                    first_gt_row["noise_mean_abs_velocity_dx_per_ms"]
+                ),
+                "noise_std_abs_velocity_dx_per_ms": float(
+                    first_gt_row["noise_std_abs_velocity_dx_per_ms"]
+                ),
+                "static_reference": dataset_metadata.get("static_reference"),
+                "static_valid_intervals": dataset_metadata.get(
+                    "static_valid_intervals"
+                ),
+            }
     manifest = {
         "input_csv": str(input_path.resolve()),
         "prepared_csv": prepared_path.name,
+        "ground_truth_velocity": ground_truth_velocity,
+        "training_sampling": {
+            "balance_override_noslipmax": balance_override_noslipmax,
+            "configured_slip_count": training_slip_count,
+            "configured_no_slip_count": training_no_slip_count,
+            "requested_slip_count": requested_slip_count,
+            "requested_no_slip_count": requested_no_slip_count,
+            "oversampled_slip_duplicates": sum(
+                max(0, selected_training_rows.get(id(row), 0) - 1)
+                for row in rows_by_label[1]
+            ),
+            "actual_slip_count": sum(
+                row["split"] == "train" and row["label"] == 1 for row in rows
+            ),
+            "actual_no_slip_count": sum(
+                row["split"] == "train" and row["label"] == 0 for row in rows
+            ),
+            "random_state": random_state,
+        },
         "feature_names": feature_names,
         "spectral_feature_names": spectral_feature_names,
         "spectral_power": (
@@ -520,13 +682,18 @@ def prepare_data(
         "window_counts": {
             "total": len(rows),
             "train": sum(
-                row["split"] in ("train", "excluded_unknown") for row in rows
+                row["split"]
+                in ("train", "excluded_unknown", "excluded_training_sample")
+                for row in rows
             ),
             "test": len(test_rows),
             "known_train": len(training_rows),
             "known_test": sum(row["label"] in (0, 1) for row in test_rows),
             "unknown_train_excluded": sum(
                 row["split"] == "excluded_unknown" for row in rows
+            ),
+            "known_train_sampled_out": sum(
+                row["split"] == "excluded_training_sample" for row in rows
             ),
             "unknown_test_retained": sum(
                 row["split"] == "test" and row["label"] == -1 for row in rows
@@ -551,9 +718,24 @@ def main() -> None:
     )
     parser.add_argument("--test-size", type=float, default=0.2)
     parser.add_argument("--random-state", type=int, default=42)
+    parser.add_argument("--ground-truth-csv", type=Path)
+    parser.add_argument("--ground-truth-summary", type=Path)
+    parser.add_argument("--balance-override-noslipmax", action="store_true")
+    parser.add_argument("--training-slip-count", type=int)
+    parser.add_argument("--training-no-slip-count", type=int)
     args = parser.parse_args()
     try:
-        prepare_data(args.input, args.output_dir, args.test_size, args.random_state)
+        prepare_data(
+            args.input,
+            args.output_dir,
+            args.test_size,
+            args.random_state,
+            ground_truth_csv=args.ground_truth_csv,
+            ground_truth_summary=args.ground_truth_summary,
+            balance_override_noslipmax=args.balance_override_noslipmax,
+            training_slip_count=args.training_slip_count,
+            training_no_slip_count=args.training_no_slip_count,
+        )
     except (OSError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")
 

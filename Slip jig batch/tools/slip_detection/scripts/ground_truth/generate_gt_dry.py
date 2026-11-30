@@ -232,6 +232,7 @@ def generate(
     sigma_multiplier: float,
     expected_trials: int,
     threshold_override: Optional[float],
+    condition: Optional[str] = None,
 ) -> None:
     if sigma_multiplier < 0 or not math.isfinite(sigma_multiplier):
         raise ValueError("sigma multiplier must be a finite non-negative number")
@@ -243,6 +244,12 @@ def generate(
         raise ValueError(f"capture directory not found: {capture_dir}")
 
     datasets = discover_datasets(capture_dir, expected_trials)
+    if condition is not None:
+        if condition not in datasets:
+            raise ValueError(
+                f"condition {condition!r} not found in capture directory: {capture_dir}"
+            )
+        datasets = {condition: datasets[condition]}
     manifest = {
         "method": "signed dx velocity between consecutive camera frames; labels use its magnitude",
         "velocity_unit": "dx units per millisecond",

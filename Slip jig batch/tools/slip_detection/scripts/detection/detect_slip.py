@@ -25,6 +25,11 @@ def run_detection(
     random_state: int,
     feature_types: Sequence[str] | None = None,
     spectral_power_config: Dict[str, Any] | None = None,
+    ground_truth_csv: Path | None = None,
+    ground_truth_summary: Path | None = None,
+    balance_override_noslipmax: bool = False,
+    training_slip_count: int | None = None,
+    training_no_slip_count: int | None = None,
 ) -> Tuple[Path, Path]:
     prepared_path, manifest_path = prepare_data(
         input_path,
@@ -32,6 +37,11 @@ def run_detection(
         test_size,
         random_state,
         spectral_power_config,
+        ground_truth_csv,
+        ground_truth_summary,
+        balance_override_noslipmax,
+        training_slip_count,
+        training_no_slip_count,
     )
     model_path, _ = train_model(
         prepared_path,

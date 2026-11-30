@@ -111,6 +111,27 @@ During detection, windows labeled `-1` are excluded from model fitting and
 known-label evaluation metrics, but are retained in the labeled CSV. Unknown
 windows from held-out trials still receive predictions in the prediction CSV.
 
+## Train/test updates (30 November 2026)
+
+- Data preparation assigns whole trials to train or test before applying any
+  training sampling. Both partitions must contain slip and no-slip examples;
+  held-out test rows are never resampled.
+- Training sampling can limit each class with `slip_count` and
+  `no_slip_count`. With `balance_override_noslipmax: true`, all no-slip
+  training windows are kept and slip windows are brought to the same count:
+  slip windows are oversampled with replacement when fewer are available, or
+  randomly reduced when there are more. The prepared data and manifest record
+  excluded training windows and oversampled slip duplicates.
+- The time-domain and optional spectral-power logistic-regression models use
+  the sampled training data. Evaluation uses the same held-out trials for the
+  threshold detector and enabled models; known test rows drive metrics, while
+  unknown test rows still receive predictions. Metrics include balanced
+  accuracy, the mean of slip and no-slip recall; 50% is chance-level regardless
+  of class imbalance. The comparison plot annotates the balanced-accuracy
+  percentages on the logistic-regression and spectral-model bars.
+- The preparation manifest records the split and sampling counts, along with
+  ground-truth velocity and threshold metadata when available.
+
 ## Slip detection algorithms
 
 Detection is split into three scripts under `scripts/detection/`:
@@ -145,6 +166,20 @@ bin spacing at 2000 Hz, so tune bands with that resolution in mind. The
 spectral model is enabled by default and can be disabled with
 `"enabled": false`.
 
+Training-window sampling is controlled by
+`detection.train.training_sampling`:
+
+- `slip_count` and `no_slip_count` set the maximum random number of training
+  windows selected from each class. `null` keeps all available windows.
+- `balance_override_noslipmax: true` ignores those counts, keeps all available
+  no-slip windows, then samples slip windows to match that count. If slips are
+  fewer, it oversamples them with replacement; if slips are more numerous, it
+  randomly reduces them. This preserves all no-slip windows while balancing
+  the sampled training classes 50/50.
+
+Sampling uses the configured detection random state and happens after the
+whole-trial split. Held-out test windows are not sampled or changed.
+
 The evaluation holds out whole trials (default 20%) so windows from a trial
 cannot leak between training and test. All enabled detectors are evaluated on
 the same held-out, known-label windows. Unknown windows in held-out trials
@@ -157,11 +192,33 @@ saved per model under `tools/slip_detection/data/Detection results/training_loss
 Each plot shows the regularized logistic loss over L-BFGS iterations using the
 same standardized training features and classifier settings.
 
+When the configured pipeline runs the prepared-data stage, the detection
+manifest includes `ground_truth_velocity`. It records the velocity units,
+selected threshold, threshold source, static-noise estimates, and
+automatic-threshold formula used to generate the ground-truth slip labels.
+
 Install the detector dependencies into the project environment:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r tools\slip_detection\requirements.txt
 ```
+
+To run the complete six-stage pipeline for every complete numbered capture
+condition, use the batch runner. It uses the current `config.json` settings,
+including the window size and spectral bands (for example, settings written by
+`spec_bins.py`); it does not edit the config. Outputs remain under the
+condition-specific data folders, with per-condition logs and a batch summary
+under `data/Detection results/batch_runs/`.
+
+```powershell
+.\.venv\Scripts\python.exe tools\slip_detection\run_all_experiments.py --dry-run
+.\.venv\Scripts\python.exe tools\slip_detection\run_all_experiments.py
+```
+
+The dry run verifies that all conditions have the configured number of trials
+and lists the settings without writing output. During a real batch, failed
+conditions are logged and the remaining conditions still run; the process
+returns a nonzero exit code if any condition fails.
 
 Run a single step directly when tuning or rerunning the detector:
 

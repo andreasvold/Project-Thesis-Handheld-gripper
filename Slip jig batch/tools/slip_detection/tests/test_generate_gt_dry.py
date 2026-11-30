@@ -59,8 +59,12 @@ class GenerateGroundTruthTests(unittest.TestCase):
                 + footer,
                 encoding="utf-8",
             )
+            (captures / "Mov1_smoothPLA_Accel_gripper.txt").write_text(
+                header + "0,0,0,0,80\n10,0.01,0,0,80\n" + footer,
+                encoding="utf-8",
+            )
 
-            generate(captures, output, 3, 1, 0.001)
+            generate(captures, output, 3, 1, 0.001, "groovePLA_Accel_gripper")
 
             with (output / "groovePLA_Accel_gripper.csv").open(
                 encoding="utf-8", newline=""
@@ -72,6 +76,7 @@ class GenerateGroundTruthTests(unittest.TestCase):
             ["unknown", "unknown", "slip", "no_slip"],
         )
         self.assertEqual(float(rows[2]["threshold_dx_per_ms"]), 0.001)
+        self.assertFalse((output / "smoothPLA_Accel_gripper.csv").exists())
 
 
 if __name__ == "__main__":
