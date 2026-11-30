@@ -27,6 +27,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAPTURE_DIR = os.path.join(HERE, "captures")
 PLOTS_DIR = os.path.join(HERE, "plots")
+CONDITIONS = ("wet", "dry", "ice cube")
 
 
 class SensorCapture:
@@ -141,23 +142,34 @@ def parse_capture(path):
     return sensors
 
 
-def newest_capture():
-    files = glob.glob(os.path.join(CAPTURE_DIR, "*.txt"))
+def newest_capture(condition=None):
+    folder = os.path.join(CAPTURE_DIR, condition) if condition else CAPTURE_DIR
+    files = glob.glob(os.path.join(folder, "**", "*.txt"), recursive=True)
     if not files:
-        sys.exit(f"No captures found in {CAPTURE_DIR}. Run capture.py first.")
+        sys.exit(f"No captures found in {folder}. Run capture.py first.")
     return max(files, key=os.path.getmtime)
+
+
+def condition_for_capture(capture_path, condition=None):
+    """Use an explicit condition, or infer it from captures/<condition>/."""
+    if condition:
+        return condition
+    parent = os.path.basename(os.path.dirname(os.path.abspath(capture_path)))
+    return parent if parent in CONDITIONS else None
 
 
 # ---------------------------------------------------------------------
 # Saving plots (shared with plot_fft.py and plot_spectrogram.py)
 # ---------------------------------------------------------------------
-def make_plot_path(kind, capture_path, name=None):
+def make_plot_path(kind, capture_path, name=None, condition=None):
     """
     Path for a saved plot. By default it uses the capture file's name, so
     captures/capture_x.txt -> plots/fft/capture_x.png. Pass name to choose a
     different name. Existing files are never overwritten: _2, _3, ... is added.
     """
     folder = os.path.join(PLOTS_DIR, kind)
+    if condition:
+        folder = os.path.join(folder, condition)
     os.makedirs(folder, exist_ok=True)
     if name:
         base = os.path.basename(name)
@@ -174,12 +186,12 @@ def make_plot_path(kind, capture_path, name=None):
 
 
 def show_and_save(fig, kind, capture_path, name=None,
-                  show=True, auto_save=True, save_path=None):
+                  show=True, auto_save=True, save_path=None, condition=None):
     """Show the figure (blocks until the window is closed), then save it."""
     if show:
         plt.show()
     if auto_save:
-        path = make_plot_path(kind, capture_path, name)
+        path = make_plot_path(kind, capture_path, name, condition=condition)
         fig.savefig(path, dpi=150)
         print(f"Saved plot to {path}")
     if save_path:
@@ -216,7 +228,8 @@ def print_stats(cap, raw):
 
 
 def plot_captures(caps, capture_path, window=None, raw=False,
-                  save_path=None, show=True, auto_save=True, name=None):
+                  save_path=None, show=True, auto_save=True, name=None,
+                  condition=None):
     fig, axes = plt.subplots(len(caps), 1, figsize=(11, 3.4 * len(caps)), squeeze=False)
 
     for ax, cap in zip(axes[:, 0], caps):
@@ -238,11 +251,12 @@ def plot_captures(caps, capture_path, window=None, raw=False,
 
     fig.tight_layout()
     show_and_save(fig, "capture", capture_path, name=name,
-                  show=show, auto_save=auto_save, save_path=save_path)
+                  show=show, auto_save=auto_save, save_path=save_path,
+                  condition=condition)
 
 
 def generate_analysis_plots(capture_path, sensors=None, window=None,
-                            raw=False, name=None):
+                            raw=False, name=None, condition=None):
     """Generate FFT and spectrogram plots using the same capture selection."""
     common_args = [capture_path, "--no-show"]
     if sensors:
@@ -253,6 +267,8 @@ def generate_analysis_plots(capture_path, sensors=None, window=None,
         common_args.append("--raw")
     if name:
         common_args.extend(["--name", name])
+    if condition:
+        common_args.extend(["--condition", condition])
 
     for label, script in (("FFT", "plot_fft.py"),
                           ("spectrogram", "plot_spectogram.py")):
@@ -280,9 +296,12 @@ def main():
                     help="do not automatically save any plots")
     ap.add_argument("--name", metavar="NAME",
                     help="name for the saved plot, without .png (default: capture file name)")
+    ap.add_argument("--condition", choices=CONDITIONS,
+                    help="condition folder for capture, FFT, and spectrogram plots")
     args = ap.parse_args()
 
-    path = args.file or newest_capture()
+    path = args.file or newest_capture(args.condition)
+    condition = condition_for_capture(path, args.condition)
     print(f"Reading {path}")
     sensors = parse_capture(path)
     if not sensors:
@@ -303,11 +322,12 @@ def main():
 
     plot_captures(caps, path, window=args.window, raw=args.raw,
                   save_path=args.save, show=not args.no_show,
-                  auto_save=not args.no_save, name=args.name)
+                  auto_save=not args.no_save, name=args.name,
+                  condition=condition)
     if not args.no_save:
         generate_analysis_plots(
             path, sensors=args.sensors, window=args.window,
-            raw=args.raw, name=args.name,
+            raw=args.raw, name=args.name, condition=condition,
         )
 
 

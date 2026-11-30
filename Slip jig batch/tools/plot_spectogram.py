@@ -26,7 +26,9 @@ import matplotlib.mlab as mlab
 import matplotlib.pyplot as plt
 import numpy as np
 
-from plot_capture import newest_capture, parse_capture, show_and_save
+from plot_capture import (
+    CONDITIONS, condition_for_capture, newest_capture, parse_capture, show_and_save,
+)
 
 
 def uniform_signal(t, y):
@@ -68,9 +70,12 @@ def main():
                     help="do not save the plot to tools/plots/spectrogram/")
     ap.add_argument("--name", metavar="NAME",
                     help="name for the saved plot, without .png (default: capture file name)")
+    ap.add_argument("--condition", choices=CONDITIONS,
+                    help="condition folder for the saved plot")
     args = ap.parse_args()
 
-    path = args.file or newest_capture()
+    path = args.file or newest_capture(args.condition)
+    condition = condition_for_capture(path, args.condition)
     print(f"Reading {path}")
     sensors = parse_capture(path)
     if not sensors:
@@ -122,7 +127,8 @@ def main():
     fig.supxlabel("Time from window start (s)", y=0.015)
     fig.tight_layout(rect=(0, 0.04, 1, 1), h_pad=2.0)
     show_and_save(fig, "spectrogram", path, name=args.name,
-                  show=not args.no_show, auto_save=not args.no_save, save_path=args.save)
+                  show=not args.no_show, auto_save=not args.no_save, save_path=args.save,
+                  condition=condition)
 
 
 if __name__ == "__main__":

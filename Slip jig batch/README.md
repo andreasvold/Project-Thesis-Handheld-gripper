@@ -32,8 +32,8 @@ tools/
 
 1. Set options in `include/config.h` (sensors on/off, accelerometer ODR, piezo rate, `CAPTURE_SAMPLES`).
 2. Build and upload: `pio run -t upload`
-3. Close any serial monitor, then run `python tools/capture.py` (add the port if auto-detect fails).
-4. Plot: `python tools/plot_capture.py` (saves the capture, FFT, and spectrogram plots automatically)
+3. Close any serial monitor, then run `python tools/capture.py --condition dry` (add the port if auto-detect fails).
+4. Plot: `python tools/plot_capture.py --condition dry` (saves the capture, FFT, and spectrogram plots automatically)
 
 Python dependencies: `pip install pyserial matplotlib numpy`
 
@@ -45,12 +45,19 @@ python tools/plot_capture.py --raw --save accel_raw.png --no-show
 python tools/plot_capture.py --stats
 python tools/plot_fft_spectogram_sep.py tools/captures/Mov_jengstang_sandpaperPiezoPLA.txt
 python tools/capture.py --status
+python tools/capture.py --condition "ice cube"
+python tools/plot_capture.py --condition "ice cube"
 ```
 
-`plot_capture.py` saves the capture plot to `tools/plots/capture/`, the FFT plot
-to `tools/plots/fft/`, and the spectrogram plot to `tools/plots/spectrogram/`.
-Each uses the capture filename (without `.txt`). If a plot with that name
-already exists, a numbered suffix is added rather than overwriting it.
+Use `--condition wet`, `--condition dry`, or `--condition "ice cube"` when
+capturing. Captures are saved under `tools/captures/<condition>/`; plotting a
+capture from one of those folders automatically saves its figures under the
+matching `tools/plots/capture/`, `tools/plots/fft/`, and
+`tools/plots/spectrogram/` condition folders. The `--condition` option on
+`plot_capture.py` selects the newest capture in that folder and can also
+override the output folder. Without a condition, captures and plots retain the
+original top-level folder behavior. If a plot name already exists, a numbered
+suffix is added instead of overwriting it.
 
 ## Serial commands (for a terminal monitor)
 

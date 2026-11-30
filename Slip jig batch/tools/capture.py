@@ -22,6 +22,7 @@ import serial.tools.list_ports
 BAUD_RATE = 115200
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAPTURE_DIR = os.path.join(HERE, "captures")
+CONDITIONS = ("wet", "dry", "ice cube")
 PORT_KEYWORDS = ("usb", "jtag", "serial", "cp210", "ch340", "arduino", "espressif")
 
 
@@ -87,6 +88,8 @@ def main():
     ap.add_argument("--aruco-tcp", metavar="HOST:PORT",
                     help="optional TCP address of phone app (e.g. 127.0.0.1:5000) to bridge $DLT lines")
     ap.add_argument("--status", action="store_true", help="print device status instead")
+    ap.add_argument("--condition", choices=CONDITIONS,
+                    help="save under captures/<condition>/ (default: captures/)")
     args = ap.parse_args()
 
     port = args.port or find_port()
@@ -170,9 +173,10 @@ def main():
         print("Capture aborted. Nothing saved.")
         return
 
-    os.makedirs(CAPTURE_DIR, exist_ok=True)
+    capture_dir = os.path.join(CAPTURE_DIR, args.condition) if args.condition else CAPTURE_DIR
+    os.makedirs(capture_dir, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    out_path = os.path.join(CAPTURE_DIR, f"capture_{stamp}.txt")
+    out_path = os.path.join(capture_dir, f"capture_{stamp}.txt")
     header = [f"#HOST_START {host_start or '?'}", f"#HOST_STOP {host_stop or '?'}"]
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(header + lines) + "\n")
