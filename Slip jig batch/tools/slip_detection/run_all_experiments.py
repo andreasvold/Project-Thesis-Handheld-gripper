@@ -29,6 +29,7 @@ OUTPUT_KEYS = (
 def _experiment_output_path(
     configured_path: Path,
     condition: str,
+    run_id: str,
 ) -> Path:
     parts = condition.split("_", maxsplit=2)
     if len(parts) != 3:
@@ -44,13 +45,14 @@ def _experiment_output_path(
             f"<category>/<environment>/<sensor>/<material>: {configured_path}"
         )
     environment = relative_path.parts[0]
-    return category_root / environment / sensor / material
+    return category_root / environment / run_id / sensor / material
 
 
 def _config_for_condition(
     base_config: Dict[str, Any],
     config_dir: Path,
     condition: str,
+    run_id: str,
 ) -> Dict[str, Any]:
     config = copy.deepcopy(base_config)
     paths = config.get("paths")
@@ -60,7 +62,9 @@ def _config_for_condition(
     capture_dir = _path(paths, "captures_dir", config_dir)
     for key in OUTPUT_KEYS:
         configured_path = _path(paths, key, config_dir)
-        paths[key] = str(_experiment_output_path(configured_path, condition))
+        paths[key] = str(
+            _experiment_output_path(configured_path, condition, run_id)
+        )
     paths["captures_dir"] = str(capture_dir)
     config["run_steps"] = list(STAGE_ORDER)
 
@@ -69,6 +73,20 @@ def _config_for_condition(
         raise ValueError("config.dataset must be an object")
     dataset["condition"] = condition
     return config
+
+
+def _validate_run_id(value: str) -> str:
+    if (
+        not value
+        or value in (".", "..")
+        or re.search(r'[<>:"/\\|?*]', value)
+        or value.endswith((".", " "))
+    ):
+        raise ValueError(
+            "folder name must be a single valid name without path separators "
+            "or Windows-invalid characters"
+        )
+    return value
 
 
 def run_all(config_path: Path, dry_run: bool = False) -> int:
@@ -90,8 +108,17 @@ def run_all(config_path: Path, dry_run: bool = False) -> int:
     conditions = sorted(datasets)
     if not conditions:
         raise ValueError(f"no complete capture conditions found in {captures_dir}")
+    default_run_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    run_id = default_run_id
+    if not dry_run:
+        entered_run_id = input(
+            "Enter a folder name for this experiment batch "
+            "(leave blank to use a timestamp): "
+        ).strip()
+        if entered_run_id:
+            run_id = _validate_run_id(entered_run_id)
     experiment_configs = [
-        (condition, _config_for_condition(config, config_dir, condition))
+        (condition, _config_for_condition(config, config_dir, condition, run_id))
         for condition in conditions
     ]
 
@@ -118,9 +145,7 @@ def run_all(config_path: Path, dry_run: bool = False) -> int:
 
     configured_detection_dir = _path(paths, "detection_dir", config_dir)
     detection_root = configured_detection_dir.parents[2]
-    batch_dir = detection_root / "batch_runs" / datetime.now().strftime(
-        "%Y%m%d_%H%M%S_%f"
-    )
+    batch_dir = detection_root / "batch_runs" / run_id
     batch_dir.mkdir(parents=True, exist_ok=False)
 
     results: List[Dict[str, Any]] = []
@@ -177,6 +202,7 @@ def run_all(config_path: Path, dry_run: bool = False) -> int:
         json.dumps(
             {
                 "config": str(config_path.resolve()),
+                "run_id": run_id,
                 "window_size": window_size,
                 "spectral_bands": bands,
                 "expected_trials": expected_trials,

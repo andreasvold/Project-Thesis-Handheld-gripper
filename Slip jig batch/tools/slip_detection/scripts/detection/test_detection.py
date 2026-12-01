@@ -483,6 +483,7 @@ def run_test(
                 "train",
                 "test",
                 "excluded_unknown",
+                "excluded_unknown_test",
                 "excluded_training_sample",
             ):
                 raise ValueError(f"{prepared_path}:{line_number}: invalid split")
@@ -529,9 +530,13 @@ def run_test(
         [row["features"][name] for name in logistic_feature_names]
         for row in known_train_rows
     ]
+    logistic_training_predictions = model.predict(train_features).tolist()
+    logistic_training_probabilities = (
+        model.predict_proba(train_features)[:, class_index].tolist()
+    )
     logistic_training_accuracy = accuracy_score(
         [row["label"] for row in known_train_rows],
-        model.predict(train_features).tolist(),
+        logistic_training_predictions,
     )
     test_features = [
         [row["features"][name] for name in logistic_feature_names]
@@ -542,6 +547,7 @@ def run_test(
         model.predict_proba(test_features)[:, class_index].tolist()
     )
     spectral_predictions_by_key = {}
+    spectral_training_predictions_by_key = {}
     spectral_metrics = None
     spectral_training_accuracy = None
     if spectral_model_path is not None:
@@ -550,10 +556,29 @@ def run_test(
             [row["spectral_features"][name] for name in spectral_feature_names]
             for row in known_train_rows
         ]
+        spectral_training_predictions = spectral_model.predict(
+            spectral_train_features
+        ).tolist()
+        spectral_training_probabilities = (
+            spectral_model.predict_proba(spectral_train_features)[
+                :, list(spectral_model.classes_).index(1)
+            ].tolist()
+        )
         spectral_training_accuracy = accuracy_score(
             [row["label"] for row in known_train_rows],
-            spectral_model.predict(spectral_train_features).tolist(),
+            spectral_training_predictions,
         )
+        spectral_training_predictions_by_key = {
+            (row["trial"], row["window_index"]): (
+                int(prediction),
+                float(probability),
+            )
+            for row, prediction, probability in zip(
+                known_train_rows,
+                spectral_training_predictions,
+                spectral_training_probabilities,
+            )
+        }
         spectral_test_features = [
             [row["spectral_features"][name] for name in spectral_feature_names]
             for row in test_rows
@@ -599,6 +624,9 @@ def run_test(
     output_dir.mkdir(parents=True, exist_ok=True)
     prefix = f"{input_path.stem}_detection"
     predictions_path = output_dir / f"{prefix}_predictions.csv"
+    training_predictions_path = (
+        output_dir / f"{prefix}_training_predictions.csv"
+    )
     metrics_path = output_dir / f"{prefix}_metrics.json"
     plot_path = output_dir / f"{prefix}_plot.png"
     metadata_names = [
@@ -608,6 +636,7 @@ def run_test(
     ]
     prediction_fields = (
         metadata_names
+        + ["split"]
         + [
             "true_label",
             "logistic_prediction",
@@ -633,6 +662,7 @@ def run_test(
             ]
             result = {
                 **{name: row["metadata"].get(name, "") for name in metadata_names},
+                "split": row["split"],
                 "true_label": row["label"],
                 "logistic_prediction": logistic_prediction,
                 "logistic_probability_slip": logistic_probability,
@@ -642,6 +672,34 @@ def run_test(
                     result["spectral_power_prediction"],
                     result["spectral_power_probability_slip"],
                 ) = spectral_predictions_by_key[
+                    (row["trial"], row["window_index"])
+                ]
+            result.update(row["features"])
+            result.update(row["spectral_features"])
+            writer.writerow(result)
+
+    with training_predictions_path.open(
+        "w", encoding="utf-8", newline=""
+    ) as output:
+        writer = csv.DictWriter(output, fieldnames=prediction_fields)
+        writer.writeheader()
+        for row, logistic_prediction, logistic_probability in zip(
+            known_train_rows,
+            logistic_training_predictions,
+            logistic_training_probabilities,
+        ):
+            result = {
+                **{name: row["metadata"].get(name, "") for name in metadata_names},
+                "split": row["split"],
+                "true_label": row["label"],
+                "logistic_prediction": int(logistic_prediction),
+                "logistic_probability_slip": float(logistic_probability),
+            }
+            if spectral_model_path is not None:
+                (
+                    result["spectral_power_prediction"],
+                    result["spectral_power_probability_slip"],
+                ) = spectral_training_predictions_by_key[
                     (row["trial"], row["window_index"])
                 ]
             result.update(row["features"])
@@ -1026,6 +1084,7 @@ def run_test(
         },
         "split": split,
         "predictions_csv": predictions_path.name,
+        "training_predictions_csv": training_predictions_path.name,
         "plot_png": plot_path.name,
     }
     if spectral_model_path is not None:
@@ -1054,7 +1113,10 @@ def run_test(
             f"{spectral_training_accuracy:.3f}; "
             f"held-out test metrics: {spectral_metrics}"
         )
-    print(f"Wrote {predictions_path}, {metrics_path}, and {plot_path}")
+    print(
+        f"Wrote {predictions_path}, {training_predictions_path}, "
+        f"{metrics_path}, and {plot_path}"
+    )
     return predictions_path, metrics_path
 
 

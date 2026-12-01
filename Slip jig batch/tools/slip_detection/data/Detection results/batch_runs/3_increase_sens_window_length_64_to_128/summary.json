@@ -1,0 +1,89 @@
+{
+  "config": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\config.json",
+  "run_id": "3_increase_sens_window_length_64_to_128",
+  "window_size": 128,
+  "spectral_bands": [
+    {
+      "name": "109_188Hz",
+      "low_hz": 109.375,
+      "high_hz": 187.5
+    },
+    {
+      "name": "188_266Hz",
+      "low_hz": 187.5,
+      "high_hz": 265.625
+    },
+    {
+      "name": "266_344Hz",
+      "low_hz": 265.625,
+      "high_hz": 343.75
+    },
+    {
+      "name": "344_422Hz",
+      "low_hz": 343.75,
+      "high_hz": 421.875
+    },
+    {
+      "name": "422_500Hz",
+      "low_hz": 421.875,
+      "high_hz": 500.0
+    },
+    {
+      "name": "500_578Hz",
+      "low_hz": 500.0,
+      "high_hz": 578.125
+    },
+    {
+      "name": "578_656Hz",
+      "low_hz": 578.125,
+      "high_hz": 656.25
+    },
+    {
+      "name": "656_734Hz",
+      "low_hz": 656.25,
+      "high_hz": 734.375
+    },
+    {
+      "name": "734_812Hz",
+      "low_hz": 734.375,
+      "high_hz": 812.5
+    },
+    {
+      "name": "812_891Hz",
+      "low_hz": 812.5,
+      "high_hz": 890.625
+    },
+    {
+      "name": "891_969Hz",
+      "low_hz": 890.625,
+      "high_hz": 968.75
+    }
+  ],
+  "expected_trials": 10,
+  "results": [
+    {
+      "condition": "Accel_5x8RuggedTPU_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "Accel_5x8RuggedTPU_doublesidedtape.log"
+    },
+    {
+      "condition": "Accel_RuggedSilicone_5mm_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "Accel_RuggedSilicone_5mm_doublesidedtape.log"
+    },
+    {
+      "condition": "PiezoDisk_5x8RuggedTPU_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "PiezoDisk_5x8RuggedTPU_doublesidedtape.log"
+    },
+    {
+      "condition": "PiezoDisk_RuggedSilicone_5mm_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "PiezoDisk_RuggedSilicone_5mm_doublesidedtape.log"
+    }
+  ]
+}

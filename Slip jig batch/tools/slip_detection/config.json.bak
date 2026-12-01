@@ -8,24 +8,25 @@
     "test_detection"
   ],
   "paths": {
-    "captures_dir": "../captures/dry",
-    "ground_truth_dir": "data/GT dry/dry/PiezoFilm/groovePLA",
-    "labeled_dir": "data/Labeled dry/dry/PiezoFilm/groovePLA",
-    "detection_dir": "data/Detection results/dry/PiezoFilm/groovePLA",
-    "plots_dir": "data/Window plots/dry/PiezoFilm/groovePLA"
+    "captures_dir": "../captures/ice cube",
+    "ground_truth_dir": "data/GT ice cube/ice cube/PiezoFilm/groovePLA",
+    "labeled_dir": "data/Labeled ice cube/ice cube/PiezoFilm/groovePLA",
+    "detection_dir": "data/Detection results/ice cube/PiezoFilm/groovePLA",
+    "plots_dir": "data/Window plots/ice cube/PiezoFilm/groovePLA"
   },
   "ground_truth": {
     "sigma_multiplier": 3.0,
-    "expected_trials": 11,
+    "expected_trials": 10,
     "threshold_dx_per_ms": 0.001
   },
   "dataset": {
     "condition": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape"
   },
   "labeling": {
-    "window_size": 64,
+    "window_size": 128,
     "slip_overlap_threshold": 0.99,
     "no_slip_overlap_threshold": 0.99,
+    "spike_multiplier": 100.0,
     "no_gt_inside_method": "next_future_gt"
   },
   "detection": {
@@ -49,29 +50,59 @@
         "power_floor": 1e-20,
         "bands": [
           {
-            "name": "125_281Hz",
-            "low_hz": 125.0,
-            "high_hz": 281.25
+            "name": "109_188Hz",
+            "low_hz": 109.375,
+            "high_hz": 187.5
           },
           {
-            "name": "281_438Hz",
-            "low_hz": 281.25,
-            "high_hz": 437.5
+            "name": "188_266Hz",
+            "low_hz": 187.5,
+            "high_hz": 265.625
           },
           {
-            "name": "438_594Hz",
-            "low_hz": 437.5,
-            "high_hz": 593.75
+            "name": "266_344Hz",
+            "low_hz": 265.625,
+            "high_hz": 343.75
           },
           {
-            "name": "594_750Hz",
-            "low_hz": 593.75,
-            "high_hz": 750.0
+            "name": "344_422Hz",
+            "low_hz": 343.75,
+            "high_hz": 421.875
           },
           {
-            "name": "750_906Hz",
-            "low_hz": 750.0,
-            "high_hz": 906.25
+            "name": "422_500Hz",
+            "low_hz": 421.875,
+            "high_hz": 500.0
+          },
+          {
+            "name": "500_578Hz",
+            "low_hz": 500.0,
+            "high_hz": 578.125
+          },
+          {
+            "name": "578_656Hz",
+            "low_hz": 578.125,
+            "high_hz": 656.25
+          },
+          {
+            "name": "656_734Hz",
+            "low_hz": 656.25,
+            "high_hz": 734.375
+          },
+          {
+            "name": "734_812Hz",
+            "low_hz": 734.375,
+            "high_hz": 812.5
+          },
+          {
+            "name": "812_891Hz",
+            "low_hz": 812.5,
+            "high_hz": 890.625
+          },
+          {
+            "name": "891_969Hz",
+            "low_hz": 890.625,
+            "high_hz": 968.75
           }
         ],
         "sensor_overrides": {

@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict, Set
 
@@ -25,10 +26,10 @@ DEFAULT_CONFIG = HERE / "config.json"
 STAGE_ORDER = (
     "generate_ground_truth",
     "label_sensor_windows",
-    "plot_sensor_windows",
     "prepare_detection_data",
     "train_detection",
     "test_detection",
+    "plot_sensor_windows",
 )
 STAGE_DESCRIPTIONS = {
     "generate_ground_truth": "Generate camera ground-truth labels",
@@ -260,6 +261,7 @@ def run_pipeline(config_path: Path) -> None:
         no_gt_inside_method = str(
             labeling.get("no_gt_inside_method", "latest_previous_gt")
         )
+        spike_multiplier = float(labeling.get("spike_multiplier", 100.0))
         test_size = float(detection_test["test_size"])
         random_state = int(detection_test["random_state"])
         logistic_regression_max_iter = int(
@@ -276,6 +278,13 @@ def run_pipeline(config_path: Path) -> None:
         raise ValueError(
             "labeling.no_gt_inside_method must be one of: "
             "latest_previous_gt, next_future_gt"
+        )
+    if (
+        not math.isfinite(spike_multiplier)
+        or spike_multiplier <= 0
+    ):
+        raise ValueError(
+            "labeling.spike_multiplier must be a finite positive number"
         )
     if specific_windows is None:
         specific_windows = []
@@ -354,6 +363,7 @@ def run_pipeline(config_path: Path) -> None:
         "Selected stages: "
         + ", ".join(stage for stage in STAGE_ORDER if stage in selected_steps)
     )
+    training_predictions_path = None
     for stage_number, stage in enumerate(STAGE_ORDER, start=1):
         if stage not in selected_steps:
             print(f"Skipping {stage}: not selected")
@@ -378,6 +388,7 @@ def run_pipeline(config_path: Path) -> None:
                 slip_overlap_threshold,
                 no_slip_overlap_threshold,
                 no_gt_inside_method,
+                spike_multiplier,
             )
         elif stage == "prepare_detection_data":
             prepare_data(
@@ -435,6 +446,9 @@ def run_pipeline(config_path: Path) -> None:
                 detection_dir,
                 spectral_model_path if spectral_power_enabled else None,
             )
+            training_predictions_path = (
+                detection_dir / f"{detection_prefix}_training_predictions.csv"
+            )
         elif stage == "plot_sensor_windows":
             generate_plots(
                 labeled_csv,
@@ -444,6 +458,7 @@ def run_pipeline(config_path: Path) -> None:
                 specific_windows,
                 plot_random_state,
                 gt_csv,
+                training_predictions_path,
             )
 
 

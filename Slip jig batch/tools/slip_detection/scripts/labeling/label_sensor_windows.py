@@ -33,6 +33,8 @@ class SensorSample:
 class GroundTruthFrame:
     time_ms: float
     label: int
+    dx: Optional[float] = None
+    threshold_dx_per_ms: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -78,12 +80,22 @@ def read_ground_truth(path: Path) -> Dict[int, List[GroundTruthFrame]]:
                 frame_index = int(row["frame_index"])
                 time_ms = float(row["time_ms"])
                 label = parse_label(row["label"])
+                dx = (
+                    float(row["dx"])
+                    if row.get("dx") not in (None, "")
+                    else None
+                )
+                threshold = (
+                    float(row["threshold_dx_per_ms"])
+                    if row.get("threshold_dx_per_ms") not in (None, "")
+                    else None
+                )
             except (TypeError, ValueError) as error:
                 raise ValueError(f"{path}:{line_number}: invalid GT row: {error}") from error
             if not math.isfinite(time_ms):
                 raise ValueError(f"{path}:{line_number}: non-finite GT timestamp")
             trials.setdefault(trial_number, []).append(
-                (frame_index, GroundTruthFrame(time_ms, label))
+                (frame_index, GroundTruthFrame(time_ms, label, dx, threshold))
             )
 
     if not trials:
@@ -95,9 +107,6 @@ def read_ground_truth(path: Path) -> Dict[int, List[GroundTruthFrame]]:
         if len(indices) != len(set(indices)):
             raise ValueError(f"{path}: duplicate frame_index in trial {trial_number}")
         ordered = [frame for _, frame in sorted(indexed_frames, key=lambda item: item[0])]
-        if any(current.time_ms < previous.time_ms
-               for previous, current in zip(ordered, ordered[1:])):
-            raise ValueError(f"{path}: GT timestamps go backwards in trial {trial_number}")
         result[trial_number] = ordered
     return result
 
@@ -289,6 +298,53 @@ def _weighted_decision(
     )
 
 
+def _window_intersects_pair(
+    window_start_ms: float,
+    window_end_ms: float,
+    pair_start_ms: float,
+    pair_end_ms: float,
+) -> bool:
+    return max(window_start_ms, pair_start_ms) <= min(window_end_ms, pair_end_ms)
+
+
+def _unknown_pair_reason(
+    previous: GroundTruthFrame,
+    current: GroundTruthFrame,
+    spike_multiplier: float,
+) -> Optional[str]:
+    dt_ms = current.time_ms - previous.time_ms
+    if dt_ms <= 0:
+        return "negative_or_zero_gt_time_delta"
+    if previous.dx is not None and current.dx is not None:
+        position_change = current.dx - previous.dx
+        if position_change < 0:
+            return "negative_gt_position_change"
+        threshold = current.threshold_dx_per_ms
+        if threshold is not None and math.isfinite(threshold):
+            speed = position_change / dt_ms
+            if speed > threshold * spike_multiplier:
+                return "positive_gt_spike"
+    return None
+
+
+def _unknown_transition_in_window(
+    frames: Sequence[GroundTruthFrame],
+    window_start_ms: float,
+    window_end_ms: float,
+    spike_multiplier: float,
+) -> Optional[str]:
+    for previous, current in zip(frames, frames[1:]):
+        reason = _unknown_pair_reason(previous, current, spike_multiplier)
+        if reason is not None and _window_intersects_pair(
+            window_start_ms,
+            window_end_ms,
+            previous.time_ms,
+            current.time_ms,
+        ):
+            return reason
+    return None
+
+
 def label_window(
     window_start_ms: float,
     window_end_ms: float,
@@ -296,15 +352,19 @@ def label_window(
     slip_threshold: float = 0.5,
     no_slip_threshold: float = 0.98,
     no_gt_inside_method: str = "latest_previous_gt",
+    spike_multiplier: float = 100.0,
 ) -> LabelDecision:
     """Apply the configured zero/one/two/many-GT-row labeling rules."""
     if window_end_ms < window_start_ms:
         raise ValueError("sensor window end time precedes its start time")
+    if spike_multiplier <= 0 or not math.isfinite(spike_multiplier):
+        raise ValueError("spike_multiplier must be a finite positive number")
     if no_gt_inside_method not in ("latest_previous_gt", "next_future_gt"):
         raise ValueError(
             "no_gt_inside_method must be one of: "
             "latest_previous_gt, next_future_gt"
         )
+
     inside = [
         index for index, frame in enumerate(frames)
         if window_start_ms <= frame.time_ms <= window_end_ms
@@ -324,6 +384,22 @@ def label_window(
     ):
         return LabelDecision(
             -1, len(inside), 0.0, None, None, "initial_aruco_timestamp_unknown"
+        )
+
+    unknown_reason = _unknown_transition_in_window(
+        frames,
+        window_start_ms,
+        window_end_ms,
+        spike_multiplier,
+    )
+    if unknown_reason is not None:
+        return LabelDecision(
+            -1,
+            len(inside),
+            0.0,
+            None,
+            None,
+            unknown_reason,
         )
 
     if not inside:
@@ -376,15 +452,18 @@ def label_window(
             frames[inside[1]].label, 2, None, None, None, "two_gt_use_second"
         )
 
-    return _weighted_decision(
-        frames,
-        inside,
-        window_start_ms,
-        window_end_ms,
-        slip_threshold,
-        no_slip_threshold,
+    contained_labels = [frames[index].label for index in inside]
+    label = 1 if any(
+        label == 1
+        for label in contained_labels[1:3]
+    ) else 0
+    return LabelDecision(
+        label,
         len(inside),
-        "multiple_gt_weighted_inside_only",
+        None,
+        None,
+        None,
+        "three_plus_gt_use_gt2_or_gt3_slip",
     )
 
 
@@ -402,6 +481,7 @@ def generate(
     slip_threshold: float,
     no_slip_threshold: float,
     no_gt_inside_method: str = "latest_previous_gt",
+    spike_multiplier: float = 100.0,
 ) -> int:
     if window_size < 1:
         raise ValueError("window size must be at least one sensor reading")
@@ -504,6 +584,7 @@ def generate(
                     slip_threshold,
                     no_slip_threshold,
                     no_gt_inside_method,
+                    spike_multiplier,
                 )
                 row = {
                     "trial": trial_number,
@@ -567,6 +648,12 @@ def main() -> None:
         help="label rule when a sensor window has no GT timestamp inside",
     )
     parser.add_argument(
+        "--spike-multiplier",
+        type=float,
+        default=100.0,
+        help="positive spike threshold as a multiple of the GT slip threshold (default: 100)",
+    )
+    parser.add_argument(
         "--captures-dir",
         type=Path,
         default=DEFAULT_CAPTURE_DIR,
@@ -592,6 +679,7 @@ def main() -> None:
             args.slip_threshold,
             args.no_slip_threshold,
             args.no_gt_inside_method,
+            args.spike_multiplier,
         )
     except (OSError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")

@@ -34,6 +34,8 @@ The velocity is in `dx` units per millisecond. The CSV keeps each frame's
 timestamp interval, reported camera latency, signed velocity, threshold, and
 label. A frame without a positive interval to its immediately preceding frame
 is labeled `unknown`, since its velocity cannot be computed reliably.
+A frame with a negative position change is also labeled `unknown`, even when
+its absolute velocity exceeds the slip threshold.
 
 The firmware timestamps incoming ArUco readings on the ESP32, subtracts the
 reported `lat_ms`, then subtracts the ArUco capture-start time to produce
@@ -81,6 +83,15 @@ Sensor readings and normalized timestamps are flattened into columns such as
 numeric: slip `1`, no-slip `0`, ambiguous/unknown `-1`.
 `--slip-threshold` (default `0.5`) and `--no-slip-threshold` (default `0.98`)
 set the required overlap fractions; comparisons are strict (`>`).
+`--spike-multiplier` (default `100`) marks a pair of adjacent GT rows as
+unknown when `(current dx - previous dx) / (current t_ms - previous t_ms)`
+is greater than `GT threshold * spike-multiplier`. Here, the GT threshold is
+the threshold stored for the current GT row: normally
+`mean(abs(static velocity)) + sigma_multiplier * sample_std(abs(static velocity))`;
+`ground_truth.threshold_dx_per_ms` replaces that noise-derived threshold when
+configured. Sensor windows intersecting the GT pair are also labeled unknown.
+In `config.json`, set the same behavior with
+`labeling.spike_multiplier`.
 
 GT row labels are treated as applying over the interval from the preceding GT
 timestamp up to that row's timestamp, consistent with the velocity calculation.
@@ -90,8 +101,9 @@ are weighted. The labeled CSV records the middle GT label, the next GT label,
 both overlap fractions, and the configured overlap thresholds so the decision
 can be audited per window. Detection metrics also summarize middle/next GT
 label pairs and their mean overlap fractions for all one-GT windows. With two,
-the second row's label is used. With three or more,
-only intervals belonging to GT rows timestamped inside the window are weighted.
+the second row's label is used after unknown-transition checks. With three or
+more, the window is slip when GT2 or GT3 is slip; otherwise it is no-slip,
+unless a pairwise unknown transition affecting the window makes it unknown.
 Unknown overlap counts in the percentage denominator but contributes to neither
 slip nor no-slip. Unknown GT rows are retained by the labeling phase; none are
 discarded. For a diagnostic comparison, the labeled CSV and detection plot show
@@ -115,8 +127,8 @@ Sensor samples are not overwritten or converted to text: they remain numeric
 for inspection, while the unknown window is excluded from training as usual.
 
 During detection, windows labeled `-1` are excluded from model fitting and
-known-label evaluation metrics, but are retained in the labeled CSV. Unknown
-windows from held-out trials still receive predictions in the prediction CSV.
+## Train/test updates (30 November 2023)
+windows are excluded from both training and test datasets.
 
 ## Train/test updates (30 November 2026)
 
@@ -124,15 +136,14 @@ windows from held-out trials still receive predictions in the prediction CSV.
   training sampling. Both partitions must contain slip and no-slip examples;
   held-out test rows are never resampled.
 - Training sampling can limit each class with `slip_count` and
-  `no_slip_count`. With `balance_override_noslipmax: true`, all no-slip
-  training windows are kept and slip windows are brought to the same count:
-  slip windows are oversampled with replacement when fewer are available, or
-  randomly reduced when there are more. The prepared data and manifest record
-  excluded training windows and oversampled slip duplicates.
+  `no_slip_count`. With `balance_override_noslipmax: true`, both classes are
+  randomly reduced to the minority class count; slip windows are never
+  oversampled. The prepared data and manifest record excluded training windows
+  and slip duplicates (zero in this mode).
 - The time-domain and optional spectral-power logistic-regression models use
   the sampled training data. Evaluation uses the same held-out trials for the
-  enabled models; known test rows drive metrics, while unknown test rows still
-  receive predictions. Metrics include balanced
+  enabled models; only known test rows are kept for prediction and metrics.
+  Unknown test rows are marked `excluded_unknown_test`. Metrics include balanced
   accuracy, the mean of slip and no-slip recall; 50% is chance-level regardless
   of class imbalance. The comparison plot annotates the balanced-accuracy
   percentages on the logistic-regression and spectral-model bars.
@@ -145,8 +156,8 @@ Detection is split into three scripts under `scripts/detection/`:
 
 1. `clean_detection_data.py` extracts per-window features and creates a
    trial-level train/test split. Unknown (`-1`) training rows are marked
-   `excluded_unknown` in the prepared CSV; unknown rows in held-out test trials
-   remain available for predictions.
+   `excluded_unknown` and unknown held-out test rows are marked
+   `excluded_unknown_test`; neither is included in model fitting or test metrics.
 2. `train_detection.py` fits the configured time-domain logistic-regression
    model and the optional spectral-power classifier, saving reusable model
    artifacts.
@@ -192,7 +203,8 @@ the input has 15 values per window: five frequency-band powers for each of
 bands.
 
 To generate or change the frequency bands, edit `WINDOW_SIZE`, `LOW_HZ`,
-`HIGH_HZ`, and `BINS_PER_BAND` in `spec_bins.py`, then run:
+# Example for Windows; use forward slashes for cross-platform compatibility:
+.\.venv\Scripts\python.exe tools/slip_detection/spec_bins.py
 
 ```powershell
 .\.venv\Scripts\python.exe tools\slip_detection\spec_bins.py
@@ -207,11 +219,9 @@ Training-window sampling is controlled by
 
 - `slip_count` and `no_slip_count` set the maximum random number of training
   windows selected from each class. `null` keeps all available windows.
-- `balance_override_noslipmax: true` ignores those counts, keeps all available
-  no-slip windows, then samples slip windows to match that count. If slips are
-  fewer, it oversamples them with replacement; if slips are more numerous, it
-  randomly reduces them. This preserves all no-slip windows while balancing
-  the sampled training classes 50/50.
+- `balance_override_noslipmax: true` ignores those counts and randomly samples
+  both classes down to the minority class count. This balances the sampled
+  training classes 50/50 without oversampling either class.
 
 Sampling uses the configured detection random state and happens after the
 whole-trial split. Held-out test windows are not sampled or changed.
@@ -219,8 +229,9 @@ whole-trial split. Held-out test windows are not sampled or changed.
 The evaluation holds out whole trials (default 20%) so windows from a trial
 cannot leak between training and test. All enabled detectors are evaluated on
 the same held-out, known-label windows. Unknown windows in held-out trials
-still receive predictions, but are excluded from known-label metrics. Results
-include a prediction CSV, JSON metrics report, and PNG plot under
+are excluded from predictions and known-label metrics. Results
+include a held-out test-predictions CSV, a separate training-predictions CSV
+for in-sample window plots, a JSON metrics report, and a PNG plot under
 `tools/slip_detection/data/Detection results/`. The clean stage also writes the
 prepared feature CSV and split manifest; training writes reusable `joblib`
 models and training summaries. Logistic-regression training-loss plots are
@@ -232,7 +243,8 @@ When the configured pipeline runs the prepared-data stage, the detection
 manifest includes `ground_truth_velocity`. It records the velocity units,
 selected threshold, threshold source, static-noise estimates, and
 automatic-threshold formula used to generate the ground-truth slip labels.
-
+# For Windows:
+.\.venv\Scripts\python.exe -m pip install -r tools/slip_detection/requirements.txt
 Install the detector dependencies into the project environment:
 
 ```powershell
@@ -243,13 +255,20 @@ To run the complete six-stage pipeline for every complete numbered capture
 condition, use the batch runner. It uses the current `config.json` settings,
 including the window size and spectral bands (for example, settings written by
 `spec_bins.py`); it does not edit the config. Outputs remain under the
-condition-specific data folders, with per-condition logs and a batch summary
-under `data/Detection results/batch_runs/`.
+condition-specific data folders inside a timestamped run directory under each
+environment (for example,
+`data/Detection results/ice cube/<folder-name>/PiezoFilm/groovePLA`). When you
+start a batch, the runner prompts for this folder name; leave it blank to use
+an automatic timestamp. Per-condition logs and the batch summary use the same
+name under `data/Detection results/batch_runs/<folder-name>/`.
 
 ```powershell
 .\.venv\Scripts\python.exe tools\slip_detection\run_all_experiments.py --dry-run
 .\.venv\Scripts\python.exe tools\slip_detection\run_all_experiments.py
 ```
+
+For example, enter `trial-01` when prompted to place all outputs in that
+experiment folder.
 
 The dry run verifies that all conditions have the configured number of trials
 and lists the settings without writing output. During a real batch, failed
@@ -258,7 +277,16 @@ returns a nonzero exit code if any condition fails.
 
 Run a single step directly when tuning or rerunning the detector:
 
-Use the configured pipeline (`main.py`) when preparing/training the spectral
+> **Note:** The following commands use Windows-style paths and PowerShell line continuations (`\``).  
+> For Linux/macOS, replace backslashes (`\`) with forward slashes (`/`), and use `python3` if needed.  
+> For example:
+> ```bash
+> ./.venv/bin/python tools/slip_detection/scripts/detection/clean_detection_data.py \
+>   --input "tools/slip_detection/data/Labeled dry/groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N20.csv" \
+>   --test-size 0.2 --random-state 42
+> ```
+
+.\.venv\Scripts\python.exe tools\slip_detection\scripts\detection\clean_detection_data.py `
 model; it applies the `detection.train.spectral_power` settings to the
 prepared feature data and evaluates both configured classifiers.
 
@@ -305,9 +333,14 @@ the prepared band-power columns and model stay in sync.
 .\.venv\Scripts\python.exe tools\slip_detection\main.py
 ```
 
-Stages always run in this order: GT generation, window labeling, window
-plotting, data preparation, training, then model evaluation and plotting. For
-example, to rerun only training and testing from previously prepared data:
+Stages always run in this order: GT generation, window labeling, data
+preparation, training, model evaluation, then sensor-window plotting. When
+model evaluation is selected, the sensor-window plots use only known windows
+that were used to fit the models, showing the true label and each enabled
+model's decision and slip probability. Test windows are not included in these
+plots. These are in-sample predictions, not independent performance estimates.
+Without model evaluation, the plots retain the existing label and GT details.
+For example, to rerun only training and testing from previously prepared data:
 
 ```json
 "run_steps": [
@@ -326,14 +359,21 @@ missing, or `prepare_detection_data` when the prepared data needed by training
 or testing is missing.
 
 By default, the pipeline plots 20 reproducibly selected windows from the
-configured labeled dataset. Each PNG shows the sensor values for one window,
-red vertical lines at its start and end, and its `SLIP`, `NO-SLIP`, or
-`UNKNOWN` label. Plots are saved under `tools/slip_detection/data/Window plots/`.
-To select particular windows, set the config's plot section like this:
+configured labeled dataset. When model evaluation is selected, it chooses
+from known training windows used to fit the models; each PNG shows sensor
+values, red window-edge lines, the true label, the existing GT details, and
+the model decision(s).
+Plots are saved under `tools/slip_detection/data/Window plots/`.
+When running the plotter directly, pass
+`--predictions <training-predictions.csv>` to add model decisions; only windows
+present in that CSV can then be selected.
+To select particular windows, set the config's plot section as shown below.
+When model evaluation is selected, each requested window must be in the
+training set used to fit the model.
 
 ```json
 "plots": {
-  "mode": "specific",
+python tools\slip_detection\scripts\labeling\plot_sensor_windows.py `
   "count": 12,
   "random_state": 42,
   "specific_windows": [
@@ -349,15 +389,16 @@ at zero. Alternatively, run the plotter directly on an existing labeled CSV:
 ```powershell
 python tools/slip_detection/scripts/labeling/plot_sensor_windows.py `
   --input "tools/slip_detection/data/Labeled dry/example_N20.csv" `
-  --window 2:0 --window 5:18
-```
-
 The detector feature thresholds in `config.json` are in the selected feature's
-units (`ac_rms` by default); adjust them when changing the sensor, condition,
-or feature. The default ground-truth absolute threshold is `null`, so the
+units (`ac_rms` by default); for example, if you set `"ac_rms_threshold": 0.015`, the threshold value `0.015` is in the same units as the `ac_rms` feature (e.g., acceleration root mean square in g or m/s², depending on your sensor).
+Adjust these thresholds when changing the sensor, condition, or feature.
+The default ground-truth absolute threshold is `null`, so the
 static-noise estimate is used; if it is zero, set
 `ground_truth.threshold_dx_per_ms` to a calibrated non-zero value rather than
 treating every measurable camera movement as slip. Ground-truth generation
+processes all numbered captures in the configured capture folder, while
+labeling, detection, and plots use the single condition configured under
+`dataset`.
 processes all numbered captures in the configured capture folder, while
 labeling, detection, and plots use the single condition configured under
 `dataset`.

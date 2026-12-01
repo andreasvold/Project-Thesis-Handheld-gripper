@@ -1,0 +1,32 @@
+{
+  "method": "signed dx velocity between consecutive camera frames; labels use its magnitude",
+  "velocity_unit": "dx units per millisecond",
+  "sigma_multiplier": 3.0,
+  "threshold_formula": "mean(abs(static_velocity)) + sigma_multiplier * sample_std(abs(static_velocity))",
+  "threshold_override_dx_per_ms": 0.001,
+  "latency_note": "Camera frame latency and irregular frame timing can make consecutive intervals uneven; dividing by a very short interval amplifies position noise. The raw interval and reported latency are retained for inspection.",
+  "datasets": {
+    "smoothPLA_PiezoFilm_Silicone_5mm_doublesidedtape": {
+      "csv": "smoothPLA_PiezoFilm_Silicone_5mm_doublesidedtape.csv",
+      "trials": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "frame_rows": 2907,
+      "static_reference": "Static_PiezoFilm_Silicone_5mm_doublesidedtape.txt",
+      "static_valid_intervals": 295,
+      "noise_mean_abs_velocity_dx_per_ms": 1.0249806137144125e-05,
+      "noise_std_abs_velocity_dx_per_ms": 7.834948473926337e-05,
+      "threshold_dx_per_ms": 0.001,
+      "threshold_source": "absolute_override"
+    }
+  }
+}

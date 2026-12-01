@@ -1,0 +1,32 @@
+{
+  "prepared_csv": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\data\\Detection results\\wet\\20261201_175239_791113\\PiezoDisk\\groovePLA\\groovePLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape_N64_detection_prepared.csv",
+  "model_file": "groovePLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape_N64_detection_model.joblib",
+  "algorithm": "standardized logistic regression",
+  "max_iter": 1000,
+  "random_state": 42,
+  "feature_names": [
+    "value__ac_rms"
+  ],
+  "feature_types": [
+    "ac_rms"
+  ],
+  "training_window_count": 620,
+  "training_accuracy": 0.6935483870967742,
+  "training_loss_plot": "training_loss_plots\\groovePLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape_N64_logistic_regression_training_loss.png",
+  "loss_optimizer_iterations": 8,
+  "loss_optimizer_converged": true,
+  "training_label_counts": {
+    "no_slip": 310,
+    "slip": 310
+  },
+  "training_trials": [
+    1,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    10
+  ]
+}

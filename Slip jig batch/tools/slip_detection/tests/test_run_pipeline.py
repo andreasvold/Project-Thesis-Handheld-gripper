@@ -142,7 +142,7 @@ class RunPipelineTests(unittest.TestCase):
             plot_path = root / "data" / "Window plots" / "condition_N2_trial_1_window_0.png"
             self.assertTrue(plot_path.is_file())
 
-    def test_selected_stages_run_in_plot_before_detection_order(self):
+    def test_selected_stages_run_plots_after_detection_with_predictions(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             (root / "captures").mkdir()
@@ -230,6 +230,10 @@ class RunPipelineTests(unittest.TestCase):
 
             def fake_test(*args):
                 stage_calls.append("test_detection")
+                return (
+                    root / "data" / "Detection results" / "condition_N2_detection_predictions.csv",
+                    root / "data" / "Detection results" / "condition_N2_metrics.json",
+                )
 
             with (
                 patch("main.generate_ground_truth", side_effect=fake_generate_gt),
@@ -237,7 +241,7 @@ class RunPipelineTests(unittest.TestCase):
                     "main.generate_labeled_windows",
                     side_effect=fake_label_windows,
                 ) as label_windows_mock,
-                patch("main.generate_plots", side_effect=fake_plots),
+                patch("main.generate_plots", side_effect=fake_plots) as plot_mock,
                 patch("main.prepare_data", side_effect=fake_prepare) as prepare_mock,
                 patch("main.train_model", side_effect=fake_train) as train_model_mock,
                 patch(
@@ -261,12 +265,16 @@ class RunPipelineTests(unittest.TestCase):
                 [
                     "generate_ground_truth",
                     "label_sensor_windows",
-                    "plot_sensor_windows",
                     "prepare_detection_data",
                     "train_detection",
                     "train_spectral_power_model",
                     "test_detection",
+                    "plot_sensor_windows",
                 ],
+            )
+            self.assertEqual(
+                Path(plot_mock.call_args.args[-1]).name,
+                "condition_N2_detection_training_predictions.csv",
             )
 
 

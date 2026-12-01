@@ -199,13 +199,15 @@ def write_trial_csv(
                 if dt_ms is not None and dt_ms > 0:
                     velocity = (current.dx - previous.dx) / dt_ms
                 speed = abs(velocity) if velocity is not None else None
-                label = (
-                    "unknown"
-                    if speed is None
-                    else "slip"
-                    if speed > threshold
-                    else "no_slip"
+                position_change = (
+                    current.dx - previous.dx if previous is not None else None
                 )
+                if speed is None or (
+                    position_change is not None and position_change < 0
+                ):
+                    label = "unknown"
+                else:
+                    label = "slip" if speed > threshold else "no_slip"
                 writer.writerow(
                     {
                         "trial": trial_number,

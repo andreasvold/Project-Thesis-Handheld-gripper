@@ -1,0 +1,5 @@
+Selected stages: generate_ground_truth, label_sensor_windows, plot_sensor_windows, prepare_detection_data, train_detection, test_detection
+1/6: Generate camera ground-truth labels
+
+--- stderr ---
+error: static reference file not found: C:\Project thesis\Project-Thesis-Handheld-gripper\Slip jig batch\tools\captures\ice cube\Static_RuggedSilicone_5mm_doublesidedtape.txt

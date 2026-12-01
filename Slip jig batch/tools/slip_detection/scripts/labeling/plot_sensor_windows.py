@@ -158,6 +158,100 @@ def _read_windows(path: Path) -> Tuple[List[Dict[str, object]], List[str]]:
     return windows, channel_names
 
 
+def _read_predictions(path: Path) -> Dict[Tuple[int, int], Dict[str, object]]:
+    predictions = {}
+    with path.open("r", encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        required = {
+            "trial",
+            "window_index",
+            "split",
+            "true_label",
+            "logistic_prediction",
+            "logistic_probability_slip",
+        }
+        if reader.fieldnames is None or not required.issubset(reader.fieldnames):
+            raise ValueError(
+                f"{path}: expected CSV columns {', '.join(sorted(required))}"
+            )
+        has_spectral_prediction = {
+            "spectral_power_prediction",
+            "spectral_power_probability_slip",
+        }.issubset(reader.fieldnames)
+        if (
+            ("spectral_power_prediction" in reader.fieldnames)
+            != ("spectral_power_probability_slip" in reader.fieldnames)
+        ):
+            raise ValueError(
+                f"{path}: spectral-power prediction and probability columns "
+                "must appear together"
+            )
+        for line_number, row in enumerate(reader, start=2):
+            try:
+                key = (int(row["trial"]), int(row["window_index"]))
+                true_label = int(row["true_label"])
+                logistic_prediction = int(row["logistic_prediction"])
+                logistic_probability = float(row["logistic_probability_slip"])
+                prediction = {
+                    "true_label": true_label,
+                    "logistic_prediction": logistic_prediction,
+                    "logistic_probability_slip": logistic_probability,
+                }
+                if has_spectral_prediction:
+                    prediction["spectral_power_prediction"] = int(
+                        row["spectral_power_prediction"]
+                    )
+                    prediction["spectral_power_probability_slip"] = float(
+                        row["spectral_power_probability_slip"]
+                    )
+            except (TypeError, ValueError, KeyError) as error:
+                raise ValueError(
+                    f"{path}:{line_number}: invalid prediction row: {error}"
+                ) from error
+            if row["split"] != "train":
+                raise ValueError(
+                    f"{path}:{line_number}: window plots only accept training "
+                    f"predictions, got split={row['split']!r}"
+                )
+            if true_label not in LABEL_NAMES:
+                raise ValueError(
+                    f"{path}:{line_number}: unsupported true label {true_label}"
+                )
+            if logistic_prediction not in (0, 1):
+                raise ValueError(
+                    f"{path}:{line_number}: unsupported logistic prediction "
+                    f"{logistic_prediction}"
+                )
+            probabilities = [logistic_probability]
+            if has_spectral_prediction:
+                spectral_prediction = prediction["spectral_power_prediction"]
+                if spectral_prediction not in (0, 1):
+                    raise ValueError(
+                        f"{path}:{line_number}: unsupported spectral-power "
+                        f"prediction {spectral_prediction}"
+                    )
+                probabilities.append(
+                    prediction["spectral_power_probability_slip"]
+                )
+            if any(
+                not math.isfinite(probability) or not 0 <= probability <= 1
+                for probability in probabilities
+            ):
+                raise ValueError(
+                    f"{path}:{line_number}: model probabilities must be "
+                    "finite values between zero and one"
+                )
+            if key in predictions:
+                raise ValueError(
+                    f"{path}:{line_number}: duplicate prediction for "
+                    f"trial={key[0]}, window_index={key[1]}"
+                )
+            predictions[key] = prediction
+    if not predictions:
+        raise ValueError(f"{path}: no model predictions found")
+    return predictions
+
+
 def select_windows(
     windows: Sequence[Dict[str, object]],
     mode: str,
@@ -201,6 +295,24 @@ def select_windows(
             f"requested {count} random plots, but only {len(windows)} windows exist"
         )
     return random.Random(random_state).sample(list(windows), count)
+
+
+def _model_decision_text(predictions: Dict[str, object] | None) -> str:
+    if predictions is None:
+        return ""
+    decisions = [
+        "Logistic regression: "
+        f"{LABEL_NAMES[predictions['logistic_prediction']]} "
+        f"(P(slip)={predictions['logistic_probability_slip']:.0%})"
+    ]
+    if "spectral_power_prediction" in predictions:
+        decisions.append(
+            "Spectral power: "
+            f"{LABEL_NAMES[predictions['spectral_power_prediction']]} "
+            f"(P(slip)="
+            f"{predictions['spectral_power_probability_slip']:.0%})"
+        )
+    return "Model decision: " + "; ".join(decisions)
 
 
 def _write_plot(
@@ -256,10 +368,14 @@ def _write_plot(
                 )
                 gt_added.add(gt_key)
 
-    axis.set_title(
-        f"Trial {trial}, window {window_index} - {label_name}\n"
+    title = (
+        f"Trial {trial}, window {window_index} | True label: {label_name}\n"
         f"{gt_count_text} | Label method: {window['label_method']}"
     )
+    model_decision = _model_decision_text(window.get("predictions"))
+    if model_decision:
+        title += f"\n{model_decision}"
+    axis.set_title(title)
     axis.set_xlabel("Time (ms)")
     axis.set_ylabel("Sensor value")
     axis.grid(True, alpha=0.25)
@@ -277,6 +393,7 @@ def generate_plots(
     specific_windows: Sequence[Dict[str, int]],
     random_state: int,
     gt_csv: Path | None = None,
+    predictions_path: Path | None = None,
 ) -> List[Path]:
     if not input_path.is_file():
         raise ValueError(f"labeled windows CSV not found: {input_path}")
@@ -286,6 +403,32 @@ def generate_plots(
             raise ValueError(f"GT CSV not found: {gt_csv}")
         ground_truth = _read_ground_truth(gt_csv)
     windows, channel_names = _read_windows(input_path)
+    if predictions_path is not None:
+        if not predictions_path.is_file():
+            raise ValueError(f"model predictions CSV not found: {predictions_path}")
+        predictions_by_key = _read_predictions(predictions_path)
+        windows_by_key = {
+            (int(window["trial"]), int(window["window_index"])): window
+            for window in windows
+        }
+        for key, prediction in predictions_by_key.items():
+            window = windows_by_key.get(key)
+            if window is None:
+                raise ValueError(
+                    f"{predictions_path}: prediction references missing labeled "
+                    f"window trial={key[0]}, window_index={key[1]}"
+                )
+            if prediction["true_label"] != window["label"]:
+                raise ValueError(
+                    f"{predictions_path}: true label does not match labeled CSV "
+                    f"for trial={key[0]}, window_index={key[1]}"
+                )
+            window["predictions"] = prediction
+        windows = [window for window in windows if "predictions" in window]
+        if not windows:
+            raise ValueError(
+                f"{predictions_path}: no predictions match labeled windows"
+            )
     selected = select_windows(
         windows, mode, count, specific_windows, random_state
     )
@@ -306,6 +449,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path, help="labeled windows CSV")
     parser.add_argument("--gt-csv", type=Path, help="camera ground-truth CSV")
+    parser.add_argument(
+        "--predictions",
+        type=Path,
+        help="held-out model predictions CSV to include in each plot",
+    )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--mode", choices=("random", "specific"), default="random")
     parser.add_argument("--count", type=int, default=12)
@@ -334,6 +482,7 @@ def main() -> None:
             specific_windows,
             args.random_state,
             args.gt_csv,
+            args.predictions,
         )
     except (OSError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")

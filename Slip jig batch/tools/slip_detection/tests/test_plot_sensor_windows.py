@@ -3,10 +3,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "labeling"))
+import plot_sensor_windows as plot_sensor_windows_module
 from plot_sensor_windows import (
+    _model_decision_text,
     _read_ground_truth,
+    _read_predictions,
     generate_plots,
     select_windows,
 )
@@ -105,6 +109,84 @@ class PlotSensorWindowsTests(unittest.TestCase):
                 paths[0].name, "labeled_trial_3_window_4.png"
             )
             self.assertEqual(paths[0].read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_test_window_plot_includes_model_decisions(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            input_path = root / "labeled.csv"
+            input_path.write_text(
+                "trial,window_index,label,label_method,"
+                "gt_rows_inside,"
+                "timestamp_ms_sample_0000,timestamp_ms_sample_0001,"
+                "value_sample_0000,value_sample_0001\n"
+                "3,4,1,overlap,1,1.0,2.0,8,10\n",
+                encoding="utf-8",
+            )
+            predictions_path = root / "predictions.csv"
+            predictions_path.write_text(
+                "trial,window_index,split,true_label,logistic_prediction,"
+                "logistic_probability_slip,spectral_power_prediction,"
+                "spectral_power_probability_slip\n"
+                "3,4,train,1,0,0.25,1,0.8\n",
+                encoding="utf-8",
+            )
+
+            predictions = _read_predictions(predictions_path)[(3, 4)]
+            titles = []
+            original_subplots = plot_sensor_windows_module.plt.subplots
+
+            def capture_title(*args, **kwargs):
+                figure, axis = original_subplots(*args, **kwargs)
+                original_set_title = axis.set_title
+
+                def set_title(title, *title_args, **title_kwargs):
+                    titles.append(title)
+                    return original_set_title(
+                        title, *title_args, **title_kwargs
+                    )
+
+                axis.set_title = set_title
+                return figure, axis
+
+            with patch.object(
+                plot_sensor_windows_module.plt,
+                "subplots",
+                side_effect=capture_title,
+            ):
+                paths = generate_plots(
+                    input_path,
+                    root / "plots",
+                    "specific",
+                    1,
+                    [{"trial": 3, "window_index": 4}],
+                    42,
+                    predictions_path=predictions_path,
+                )
+
+            self.assertEqual(
+                _model_decision_text(predictions),
+                "Model decision: Logistic regression: NO-SLIP "
+                "(P(slip)=25%); Spectral power: SLIP (P(slip)=80%)",
+            )
+            self.assertEqual(len(paths), 1)
+            self.assertEqual(paths[0].read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertIn("True label: SLIP", titles[0])
+            self.assertIn("GT rows inside: 1 | Label method: overlap", titles[0])
+            self.assertIn("Logistic regression: NO-SLIP (P(slip)=25%)", titles[0])
+            self.assertIn("Spectral power: SLIP (P(slip)=80%)", titles[0])
+
+    def test_test_set_predictions_are_rejected_for_window_plots(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            predictions_path = Path(temporary_directory) / "predictions.csv"
+            predictions_path.write_text(
+                "trial,window_index,split,true_label,logistic_prediction,"
+                "logistic_probability_slip\n"
+                "3,4,test,1,1,0.8\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValueError, "only accept training"):
+                _read_predictions(predictions_path)
 
 
 if __name__ == "__main__":

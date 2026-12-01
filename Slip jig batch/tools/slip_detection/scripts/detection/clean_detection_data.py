@@ -511,7 +511,7 @@ def prepare_data(
                 "train" if row["label"] in (0, 1) else "excluded_unknown"
             )
         elif row["trial"] in test_trial_set:
-            row["split"] = "test"
+            row["split"] = "test" if row["label"] in (0, 1) else "excluded_unknown_test"
         else:
             raise ValueError(f"trial {row['trial']} was not assigned to a split")
 
@@ -533,8 +533,8 @@ def prepare_data(
     if balance_override_noslipmax:
         available_slip_count = len(rows_by_label[1])
         available_no_slip_count = len(rows_by_label[0])
-        requested_no_slip_count = available_no_slip_count
-        requested_slip_count = available_no_slip_count
+        requested_slip_count = min(available_slip_count, available_no_slip_count)
+        requested_no_slip_count = requested_slip_count
     else:
         def resolve_count(name: str, value: int | None, available: int) -> int:
             if value is None:
@@ -560,7 +560,7 @@ def prepare_data(
         )
 
     rng = np.random.default_rng(random_state)
-    selected_training_rows = {}
+    selected_training_row_ids = set()
     for label, requested_count in (
         (1, requested_slip_count),
         (0, requested_no_slip_count),
@@ -576,29 +576,15 @@ def prepare_data(
                 for index in rng.choice(
                     len(candidates),
                     size=requested_count,
-                    replace=(
-                        balance_override_noslipmax
-                        and label == 1
-                        and requested_count > len(candidates)
-                    ),
+                    replace=False,
                 )
             ]
         for row in selected:
-            row_id = id(row)
-            selected_training_rows[row_id] = (
-                selected_training_rows.get(row_id, 0) + 1
-            )
+            selected_training_row_ids.add(id(row))
 
-    oversampled_training_rows = []
     for row in training_rows_before_sampling:
-        selected_count = selected_training_rows.get(id(row), 0)
-        if selected_count == 0:
+        if id(row) not in selected_training_row_ids:
             row["split"] = "excluded_training_sample"
-        else:
-            oversampled_training_rows.extend(
-                dict(row) for _ in range(selected_count - 1)
-            )
-    rows.extend(oversampled_training_rows)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     prefix = f"{input_path.stem}_detection"
@@ -690,10 +676,7 @@ def prepare_data(
             "configured_no_slip_count": training_no_slip_count,
             "requested_slip_count": requested_slip_count,
             "requested_no_slip_count": requested_no_slip_count,
-            "oversampled_slip_duplicates": sum(
-                max(0, selected_training_rows.get(id(row), 0) - 1)
-                for row in rows_by_label[1]
-            ),
+            "oversampled_slip_duplicates": 0,
             "actual_slip_count": sum(
                 row["split"] == "train" and row["label"] == 1 for row in rows
             ),
@@ -734,8 +717,8 @@ def prepare_data(
             "known_train_sampled_out": sum(
                 row["split"] == "excluded_training_sample" for row in rows
             ),
-            "unknown_test_retained": sum(
-                row["split"] == "test" and row["label"] == -1 for row in rows
+            "unknown_test_excluded": sum(
+                row["split"] == "excluded_unknown_test" for row in rows
             ),
         },
     }

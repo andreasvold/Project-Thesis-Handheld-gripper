@@ -244,10 +244,47 @@ class SensorWindowLabelTests(unittest.TestCase):
         result = label_window(15, 45, frames, slip_threshold=0.5)
 
         self.assertEqual(result.inside_count, 3)
-        self.assertAlmostEqual(result.slip_fraction, 0.6)
-        self.assertAlmostEqual(result.overlap_ms, 25)
         self.assertEqual(result.label, 1)
-        self.assertEqual(result.method, "multiple_gt_weighted_inside_only")
+        self.assertEqual(result.method, "three_plus_gt_use_gt2_or_gt3_slip")
+
+    def test_three_plus_gt_uses_gt2_or_gt3_for_slip(self):
+        frames = [
+            GroundTruthFrame(0, 0),
+            GroundTruthFrame(10, 0),
+            GroundTruthFrame(20, 1),
+            GroundTruthFrame(30, 0),
+            GroundTruthFrame(40, 0),
+        ]
+
+        gt2_result = label_window(5, 35, frames)
+        gt3_result = label_window(5, 35, frames)
+
+        self.assertEqual(gt2_result.label, 1)
+        self.assertEqual(gt2_result.method, "three_plus_gt_use_gt2_or_gt3_slip")
+        self.assertEqual(gt3_result.label, 1)
+
+    def test_negative_position_change_makes_affected_window_unknown(self):
+        frames = [
+            GroundTruthFrame(0, 0, 10.0, 1.0),
+            GroundTruthFrame(10, 0, 5.0, 1.0),
+            GroundTruthFrame(20, 1, 8.0, 1.0),
+        ]
+
+        result = label_window(5, 15, frames)
+
+        self.assertEqual(result.label, -1)
+        self.assertEqual(result.method, "negative_gt_position_change")
+
+    def test_pairwise_positive_change_without_spike_is_not_unknown(self):
+        frames = [
+            GroundTruthFrame(0, 0, 10.0, 1.0),
+            GroundTruthFrame(10, 1, 11.0, 1.0),
+            GroundTruthFrame(20, 1, 12.0, 1.0),
+        ]
+
+        result = label_window(5, 15, frames)
+
+        self.assertEqual(result.label, 1)
 
 
 if __name__ == "__main__":

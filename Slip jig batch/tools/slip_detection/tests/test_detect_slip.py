@@ -232,7 +232,7 @@ class SlipDetectionTests(unittest.TestCase):
                 manifest["window_counts"]["known_train_sampled_out"],
                 9,
             )
-            self.assertEqual(manifest["window_counts"]["test"], 10)
+            self.assertEqual(manifest["window_counts"]["test"], 8)
             _, limited_manifest_path = prepare_data(
                 input_path,
                 output_dir / "limited",
@@ -252,7 +252,7 @@ class SlipDetectionTests(unittest.TestCase):
                 limited_manifest["training_sampling"]["actual_no_slip_count"],
                 2,
             )
-            self.assertEqual(limited_manifest["window_counts"]["test"], 10)
+            self.assertEqual(limited_manifest["window_counts"]["test"], 8)
 
             no_slip_majority_input = output_dir / "no_slip_majority.csv"
             with input_path.open(newline="", encoding="utf-8") as source:
@@ -272,42 +272,44 @@ class SlipDetectionTests(unittest.TestCase):
                         )
                         writer.writerow(row)
 
-            oversampled_output_dir = output_dir / "oversampled"
+            balanced_output_dir = output_dir / "balanced"
             run_detection(
                 no_slip_majority_input,
-                oversampled_output_dir,
+                balanced_output_dir,
                 test_size=0.33,
                 random_state=11,
                 feature_types=["ac_rms"],
                 balance_override_noslipmax=True,
             )
-            oversampled_path = (
-                oversampled_output_dir
+            balanced_path = (
+                balanced_output_dir
                 / "no_slip_majority_detection_prepared.csv"
             )
-            oversampled_manifest_path = (
-                oversampled_output_dir
+            balanced_manifest_path = (
+                balanced_output_dir
                 / "no_slip_majority_detection_manifest.json"
             )
-            oversampled_manifest = json.loads(
-                oversampled_manifest_path.read_text(encoding="utf-8")
+            balanced_manifest = json.loads(
+                balanced_manifest_path.read_text(encoding="utf-8")
             )
-            oversampled_sampling = oversampled_manifest["training_sampling"]
-            self.assertEqual(oversampled_sampling["actual_slip_count"], 12)
-            self.assertEqual(oversampled_sampling["actual_no_slip_count"], 12)
+            balanced_sampling = balanced_manifest["training_sampling"]
+            self.assertEqual(balanced_sampling["requested_slip_count"], 4)
+            self.assertEqual(balanced_sampling["requested_no_slip_count"], 4)
+            self.assertEqual(balanced_sampling["actual_slip_count"], 4)
+            self.assertEqual(balanced_sampling["actual_no_slip_count"], 4)
             self.assertEqual(
-                oversampled_sampling["oversampled_slip_duplicates"], 8
+                balanced_sampling["oversampled_slip_duplicates"], 0
             )
             self.assertEqual(
-                oversampled_manifest["window_counts"]["known_train_sampled_out"],
-                0,
+                balanced_manifest["window_counts"]["known_train_sampled_out"],
+                8,
             )
-            self.assertEqual(oversampled_manifest["window_counts"]["test"], 10)
-            with oversampled_path.open(newline="", encoding="utf-8") as prepared:
-                oversampled_rows = list(csv.DictReader(prepared))
+            self.assertEqual(balanced_manifest["window_counts"]["test"], 8)
+            with balanced_path.open(newline="", encoding="utf-8") as prepared:
+                balanced_rows = list(csv.DictReader(prepared))
             self.assertEqual(
-                sum(row["split"] == "train" for row in oversampled_rows),
-                24,
+                sum(row["split"] == "train" for row in balanced_rows),
+                8,
             )
 
             training_summary = json.loads(
@@ -339,6 +341,13 @@ class SlipDetectionTests(unittest.TestCase):
             ).is_file()
             with predictions_path.open(newline="", encoding="utf-8") as generated:
                 predictions = list(csv.DictReader(generated))
+            training_predictions_path = (
+                output_dir / summary["training_predictions_csv"]
+            )
+            with training_predictions_path.open(
+                newline="", encoding="utf-8"
+            ) as generated:
+                training_predictions = list(csv.DictReader(generated))
             plot_path = output_dir / summary["plot_png"]
             plot_signature = plot_path.read_bytes()[:8]
 
@@ -376,11 +385,11 @@ class SlipDetectionTests(unittest.TestCase):
         self.assertEqual(training_summary["feature_names"], ["value__ac_rms"])
         self.assertEqual(
             manifest["window_counts"]["unknown_train_excluded"]
-            + manifest["window_counts"]["unknown_test_retained"],
+            + manifest["window_counts"]["unknown_test_excluded"],
             7,
         )
         self.assertGreater(manifest["window_counts"]["unknown_train_excluded"], 0)
-        self.assertGreater(manifest["window_counts"]["unknown_test_retained"], 0)
+        self.assertGreater(manifest["window_counts"]["unknown_test_excluded"], 0)
         self.assertTrue(
             all(
                 row["label"] != "-1"
@@ -393,7 +402,19 @@ class SlipDetectionTests(unittest.TestCase):
         )
         self.assertEqual(summary["split"]["strategy"], "GroupShuffleSplit by trial")
         self.assertEqual(len(summary["split"]["test_trials"]), 2)
-        self.assertEqual(len(predictions), 10)
+        self.assertEqual(len(predictions), 8)
+        self.assertEqual(
+            len(training_predictions),
+            sum(row["split"] == "train" for row in prepared_rows),
+        )
+        self.assertTrue(
+            all(
+                row["split"] == "train"
+                and int(row["trial"]) in summary["split"]["train_trials"]
+                and row["true_label"] in {"0", "1"}
+                for row in training_predictions
+            )
+        )
         self.assertTrue(
             all(
                 "spectral_power_prediction" in row
@@ -462,7 +483,13 @@ class SlipDetectionTests(unittest.TestCase):
         )
         train_test = summary["train_test_window_count"]
         self.assertEqual(train_test["sum"], train_test["window_count"])
-        self.assertTrue(all(int(row["trial"]) in summary["split"]["test_trials"] for row in predictions))
+        self.assertTrue(
+            all(
+                row["split"] == "test"
+                and int(row["trial"]) in summary["split"]["test_trials"]
+                for row in predictions
+            )
+        )
         self.assertTrue(all(row["logistic_prediction"] in {"0", "1"} for row in predictions))
         self.assertEqual(plot_signature, b"\x89PNG\r\n\x1a\n")
 

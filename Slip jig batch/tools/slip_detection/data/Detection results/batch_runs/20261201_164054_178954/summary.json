@@ -1,0 +1,68 @@
+{
+  "config": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\config.json",
+  "window_size": 64,
+  "spectral_bands": [
+    {
+      "name": "125_250Hz",
+      "low_hz": 125.0,
+      "high_hz": 250.0
+    },
+    {
+      "name": "250_375Hz",
+      "low_hz": 250.0,
+      "high_hz": 375.0
+    },
+    {
+      "name": "375_500Hz",
+      "low_hz": 375.0,
+      "high_hz": 500.0
+    },
+    {
+      "name": "500_625Hz",
+      "low_hz": 500.0,
+      "high_hz": 625.0
+    },
+    {
+      "name": "625_750Hz",
+      "low_hz": 625.0,
+      "high_hz": 750.0
+    },
+    {
+      "name": "750_875Hz",
+      "low_hz": 750.0,
+      "high_hz": 875.0
+    },
+    {
+      "name": "875_1000Hz",
+      "low_hz": 875.0,
+      "high_hz": 1000.0
+    }
+  ],
+  "expected_trials": 10,
+  "results": [
+    {
+      "condition": "Accel_5x8RuggedTPU_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "Accel_5x8RuggedTPU_doublesidedtape.log"
+    },
+    {
+      "condition": "Accel_RuggedSilicone_5mm_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "Accel_RuggedSilicone_5mm_doublesidedtape.log"
+    },
+    {
+      "condition": "PiezoDisk_5x8RuggedTPU_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "PiezoDisk_5x8RuggedTPU_doublesidedtape.log"
+    },
+    {
+      "condition": "PiezoDisk_RuggedSilicone_5mm_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "PiezoDisk_RuggedSilicone_5mm_doublesidedtape.log"
+    }
+  ]
+}
