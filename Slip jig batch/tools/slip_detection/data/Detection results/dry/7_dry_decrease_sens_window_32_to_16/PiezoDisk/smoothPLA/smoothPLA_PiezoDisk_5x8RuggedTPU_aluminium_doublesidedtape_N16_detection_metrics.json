@@ -1,0 +1,328 @@
+{
+  "input_csv": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\data\\Labeled dry\\dry\\7_dry_decrease_sens_window_32_to_16\\PiezoDisk\\smoothPLA\\smoothPLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape_N16.csv",
+  "window_count": 6875,
+  "known_label_count": 6640,
+  "ambiguous_label_count": 235,
+  "no_gt_inside_window_count": 3919,
+  "no_gt_inside_method_counts": {
+    "next_future_gt": 3769,
+    "no_future_gt": 135,
+    "negative_gt_position_change": 15
+  },
+  "no_gt_inside_labeling": "3919 windows | negative_gt_position_change=15, next_future_gt=3769, no_future_gt=135",
+  "labeling_statistics": {
+    "gt_rows_inside_counts": {
+      "0": 3919,
+      "1": 2956,
+      "2": 0,
+      "3_plus": 0,
+      "unknown": 0
+    },
+    "gt_rows_inside_known_total": 6875,
+    "label_method_counts": {
+      "next_future_gt": 3769,
+      "one_gt_weighted_with_neighbors": 2938,
+      "no_future_gt": 135,
+      "negative_gt_position_change": 33
+    },
+    "summary": "inside 0=3919, 1=2956, 2=0, 3+=0, unknown=0; sum=6875 (label methods: negative_gt_position_change=33, next_future_gt=3769, no_future_gt=135, one_gt_weighted_with_neighbors=2938)"
+  },
+  "inside_one_gt_statistics": {
+    "window_count": 2956,
+    "middle_gt_label_counts": {
+      "slip": 1804,
+      "no_slip": 1134,
+      "unknown": 0,
+      "missing": 18
+    },
+    "next_future_gt_label_counts": {
+      "slip": 1808,
+      "no_slip": 1119,
+      "unknown": 0,
+      "missing": 29
+    },
+    "gt_label_pair_statistics": {
+      "no_slip->no_slip": {
+        "window_count": 1045,
+        "window_label_counts": {
+          "slip": 0,
+          "no_slip": 1045,
+          "unknown": 0
+        },
+        "mean_slip_overlap_fraction": 0.0,
+        "mean_no_slip_overlap_fraction": 1.0
+      },
+      "no_slip->slip": {
+        "window_count": 81,
+        "window_label_counts": {
+          "slip": 44,
+          "no_slip": 5,
+          "unknown": 32
+        },
+        "mean_slip_overlap_fraction": 0.5142511883012243,
+        "mean_no_slip_overlap_fraction": 0.48574881169877576
+      },
+      "slip->slip": {
+        "window_count": 1727,
+        "window_label_counts": {
+          "slip": 1727,
+          "no_slip": 0,
+          "unknown": 0
+        },
+        "mean_slip_overlap_fraction": 1.0,
+        "mean_no_slip_overlap_fraction": 0.0
+      },
+      "slip->no_slip": {
+        "window_count": 74,
+        "window_label_counts": {
+          "slip": 38,
+          "no_slip": 1,
+          "unknown": 35
+        },
+        "mean_slip_overlap_fraction": 0.49081247732022315,
+        "mean_no_slip_overlap_fraction": 0.5091875226797768
+      },
+      "no_slip->missing": {
+        "window_count": 8,
+        "window_label_counts": {
+          "slip": 0,
+          "no_slip": 8,
+          "unknown": 0
+        },
+        "mean_slip_overlap_fraction": 0.0,
+        "mean_no_slip_overlap_fraction": 1.0
+      },
+      "missing->missing": {
+        "window_count": 18,
+        "window_label_counts": {
+          "slip": 0,
+          "no_slip": 0,
+          "unknown": 18
+        },
+        "mean_slip_overlap_fraction": null,
+        "mean_no_slip_overlap_fraction": null
+      },
+      "slip->missing": {
+        "window_count": 3,
+        "window_label_counts": {
+          "slip": 3,
+          "no_slip": 0,
+          "unknown": 0
+        },
+        "mean_slip_overlap_fraction": 1.0,
+        "mean_no_slip_overlap_fraction": 0.0
+      }
+    },
+    "window_label_counts": {
+      "slip": 1812,
+      "no_slip": 1059,
+      "unknown": 85
+    },
+    "mean_slip_overlap_fraction": 0.6153759256548998,
+    "mean_no_slip_overlap_fraction": 0.38462407434510015,
+    "slip_overlap_threshold": 0.5,
+    "no_slip_overlap_threshold": 0.99,
+    "overlap_fraction_definition": "class overlap duration / total considered overlap duration; unknown intervals contribute to the denominator",
+    "plot_summary": "Inside=1 2956; middle GT S/N/U/M=1804/1134/0/18; next GT S/N/U/M=1808/1119/0/29\nMean overlap shares S/N=61.5%/38.5%; rule slip>50.0%, no-slip>99.0%; final labels S/N/U=1812/1059/85\nPair means S/N (0=no-slip, 1=slip, -1=unknown, none=no next GT): none>none 18:n/a; 0>none 8:0%/100%; 0>0 1045:0%/100%; 0>1 81:51%/49%; 1>none 3:100%/0%; 1>0 74:49%/51%; 1>1 1727:100%/0%",
+    "summary": "Inside=1 (2956): middle GT slip/no-slip/unknown=1804/1134/0; next GT slip/no-slip/unknown=1808/1119/0; \nMean overlap shares slip/no-slip=61.5%/38.5%; rule slip>50.0%, no-slip>99.0%; final window labels slip/no-slip/unknown=1812/1059/85; \nMiddle->next pairs: missing->missing n=18, overlap shares unavailable; no_slip->missing n=8, mean S/N=0.0%/100.0%, out={'slip': 0, 'no_slip': 8, 'unknown': 0}; no_slip->no_slip n=1045, mean S/N=0.0%/100.0%, out={'slip': 0, 'no_slip': 1045, 'unknown': 0}; no_slip->slip n=81, mean S/N=51.4%/48.6%, out={'slip': 44, 'no_slip': 5, 'unknown': 32}; slip->missing n=3, mean S/N=100.0%/0.0%, out={'slip': 3, 'no_slip': 0, 'unknown': 0}; slip->no_slip n=74, mean S/N=49.1%/50.9%, out={'slip': 38, 'no_slip': 1, 'unknown': 35}; slip->slip n=1727, mean S/N=100.0%/0.0%, out={'slip': 1727, 'no_slip': 0, 'unknown': 0}"
+  },
+  "ground_truth_timing_statistics": {
+    "gt_frame_count": 3344.0,
+    "unknown_gt_frame_count": 240.0,
+    "unknown_gt_frames_discarded_by_labeler": 0.0,
+    "interval_count_all_frames": 3333.0,
+    "interval_count_known_frames_only": 3093.0,
+    "mean_interval_ms_all_frames": 16.177917791779176,
+    "mean_interval_ms_known_frames_only": 17.398318784351762,
+    "unknown_labeled_window_count": 235,
+    "unknown_labeled_window_counts_by_gt_rows_inside": {
+      "0": 150,
+      "1": 85,
+      "2": 0,
+      "3_plus": 0,
+      "unknown": 0
+    },
+    "summary": "GT unknowns=240 kept; discarded by labeler=0; mean interval all/known-only=16.1779 ms/17.3983 ms (known-only is a what-if); unknown windows excluded from detection training/metrics=235"
+  },
+  "train_test_window_count": {
+    "train": 5000,
+    "test": 1875,
+    "sum": 6875,
+    "window_count": 6875,
+    "summary": "train=5000, test=1875, sum=6875 (total=6875)"
+  },
+  "channel_names": [
+    "value"
+  ],
+  "features_per_channel": [
+    "mean",
+    "rms",
+    "ac_rms",
+    "std",
+    "mean_abs_ac",
+    "peak_to_peak",
+    "min",
+    "max",
+    "max_abs_ac"
+  ],
+  "logistic_regression": {
+    "features": [
+      "value__ac_rms"
+    ],
+    "standardized": true,
+    "regularization": "L2 (scikit-learn default)",
+    "training_label_count": 3824,
+    "test_label_count": 1821,
+    "ambiguous_rows_excluded_from_fit_and_metrics": true,
+    "training_accuracy": 0.6108786610878661,
+    "metrics": {
+      "accuracy": 0.5766062602965404,
+      "balanced_accuracy": 0.6326011858437799,
+      "precision_slip": 0.8292011019283747,
+      "recall_slip": 0.4819855884707766,
+      "f1_slip": 0.6096202531645569,
+      "confusion_matrix_true_rows_0_1_pred_columns_0_1": [
+        [
+          448,
+          124
+        ],
+        [
+          647,
+          602
+        ]
+      ]
+    }
+  },
+  "split": {
+    "strategy": "GroupShuffleSplit by trial",
+    "test_size": 0.2,
+    "random_state": 42,
+    "train_trials": [
+      2,
+      3,
+      4,
+      5,
+      7,
+      8,
+      9,
+      11
+    ],
+    "test_trials": [
+      1,
+      6,
+      10
+    ]
+  },
+  "predictions_csv": "smoothPLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape_N16_detection_predictions.csv",
+  "training_predictions_csv": "smoothPLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape_N16_detection_training_predictions.csv",
+  "plot_png": "smoothPLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape_N16_detection_plot.png",
+  "spectral_power_model": {
+    "algorithm": "standardized logistic regression on spectral band power",
+    "feature_names": [
+      "value__spectral_power__125_250Hz",
+      "value__spectral_power__250_375Hz",
+      "value__spectral_power__375_500Hz",
+      "value__spectral_power__500_625Hz",
+      "value__spectral_power__625_750Hz",
+      "value__spectral_power__750_875Hz",
+      "value__spectral_power__875_1000Hz"
+    ],
+    "window_function": "hann",
+    "sample_rate_hz": 2000.0,
+    "bands": [
+      {
+        "name": "125_250Hz",
+        "low_hz": 125.0,
+        "high_hz": 250.0
+      },
+      {
+        "name": "250_375Hz",
+        "low_hz": 250.0,
+        "high_hz": 375.0
+      },
+      {
+        "name": "375_500Hz",
+        "low_hz": 375.0,
+        "high_hz": 500.0
+      },
+      {
+        "name": "500_625Hz",
+        "low_hz": 500.0,
+        "high_hz": 625.0
+      },
+      {
+        "name": "625_750Hz",
+        "low_hz": 625.0,
+        "high_hz": 750.0
+      },
+      {
+        "name": "750_875Hz",
+        "low_hz": 750.0,
+        "high_hz": 875.0
+      },
+      {
+        "name": "875_1000Hz",
+        "low_hz": 875.0,
+        "high_hz": 1000.0
+      }
+    ],
+    "sensor_overrides": {
+      "accel": {
+        "sample_rate_hz": 800.0,
+        "bands": [
+          {
+            "name": "100_150Hz",
+            "low_hz": 100.0,
+            "high_hz": 150.0
+          },
+          {
+            "name": "150_200Hz",
+            "low_hz": 150.0,
+            "high_hz": 200.0
+          },
+          {
+            "name": "200_250Hz",
+            "low_hz": 200.0,
+            "high_hz": 250.0
+          },
+          {
+            "name": "250_300Hz",
+            "low_hz": 250.0,
+            "high_hz": 300.0
+          },
+          {
+            "name": "300_350Hz",
+            "low_hz": 300.0,
+            "high_hz": 350.0
+          },
+          {
+            "name": "350_400Hz",
+            "low_hz": 350.0,
+            "high_hz": 400.0
+          }
+        ]
+      }
+    },
+    "metrics": {
+      "accuracy": 0.6507413509060955,
+      "balanced_accuracy": 0.6932776990823428,
+      "precision_slip": 0.8679471788715486,
+      "recall_slip": 0.5788630904723779,
+      "f1_slip": 0.6945244956772334,
+      "confusion_matrix_true_rows_0_1_pred_columns_0_1": [
+        [
+          462,
+          110
+        ],
+        [
+          526,
+          723
+        ]
+      ]
+    },
+    "training_label_count": 3824,
+    "test_label_count": 1821,
+    "ambiguous_rows_excluded_from_fit_and_metrics": true,
+    "training_accuracy": 0.6885460251046025
+  }
+}

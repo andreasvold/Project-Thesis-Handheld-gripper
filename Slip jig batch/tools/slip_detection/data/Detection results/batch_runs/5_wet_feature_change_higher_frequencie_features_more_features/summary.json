@@ -1,0 +1,162 @@
+{
+  "config": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\config.json",
+  "run_id": "5_wet_feature_change_higher_frequencie_features_more_features",
+  "window_size": 128,
+  "spectral_bands": [
+    {
+      "name": "500_531Hz",
+      "low_hz": 500.0,
+      "high_hz": 531.25
+    },
+    {
+      "name": "531_562Hz",
+      "low_hz": 531.25,
+      "high_hz": 562.5
+    },
+    {
+      "name": "562_594Hz",
+      "low_hz": 562.5,
+      "high_hz": 593.75
+    },
+    {
+      "name": "594_625Hz",
+      "low_hz": 593.75,
+      "high_hz": 625.0
+    },
+    {
+      "name": "625_656Hz",
+      "low_hz": 625.0,
+      "high_hz": 656.25
+    },
+    {
+      "name": "656_688Hz",
+      "low_hz": 656.25,
+      "high_hz": 687.5
+    },
+    {
+      "name": "688_719Hz",
+      "low_hz": 687.5,
+      "high_hz": 718.75
+    },
+    {
+      "name": "719_750Hz",
+      "low_hz": 718.75,
+      "high_hz": 750.0
+    },
+    {
+      "name": "750_781Hz",
+      "low_hz": 750.0,
+      "high_hz": 781.25
+    },
+    {
+      "name": "781_812Hz",
+      "low_hz": 781.25,
+      "high_hz": 812.5
+    },
+    {
+      "name": "812_844Hz",
+      "low_hz": 812.5,
+      "high_hz": 843.75
+    },
+    {
+      "name": "844_875Hz",
+      "low_hz": 843.75,
+      "high_hz": 875.0
+    },
+    {
+      "name": "875_906Hz",
+      "low_hz": 875.0,
+      "high_hz": 906.25
+    },
+    {
+      "name": "906_938Hz",
+      "low_hz": 906.25,
+      "high_hz": 937.5
+    },
+    {
+      "name": "938_969Hz",
+      "low_hz": 937.5,
+      "high_hz": 968.75
+    },
+    {
+      "name": "969_1000Hz",
+      "low_hz": 968.75,
+      "high_hz": 1000.0
+    }
+  ],
+  "expected_trials": 10,
+  "results": [
+    {
+      "condition": "groovePLA_Accel_5x8RuggedTPU_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "groovePLA_Accel_5x8RuggedTPU_doublesidedtape.log"
+    },
+    {
+      "condition": "groovePLA_Accel_Silicone_5mm_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "groovePLA_Accel_Silicone_5mm_doublesidedtape.log"
+    },
+    {
+      "condition": "groovePLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "groovePLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape.log"
+    },
+    {
+      "condition": "groovePLA_PiezoDisk_Silicone_5mm_aluminium_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "groovePLA_PiezoDisk_Silicone_5mm_aluminium_doublesidedtape.log"
+    },
+    {
+      "condition": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape.log"
+    },
+    {
+      "condition": "groovePLA_PiezoFilm_Silicone_5mm_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "groovePLA_PiezoFilm_Silicone_5mm_doublesidedtape.log"
+    },
+    {
+      "condition": "smoothPLA_Accel_5x8RuggedTPU_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "smoothPLA_Accel_5x8RuggedTPU_doublesidedtape.log"
+    },
+    {
+      "condition": "smoothPLA_Accel_Silicone_5mm_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "smoothPLA_Accel_Silicone_5mm_doublesidedtape.log"
+    },
+    {
+      "condition": "smoothPLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "smoothPLA_PiezoDisk_5x8RuggedTPU_aluminium_doublesidedtape.log"
+    },
+    {
+      "condition": "smoothPLA_PiezoDisk_Silicone_5mm_aluminium_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "smoothPLA_PiezoDisk_Silicone_5mm_aluminium_doublesidedtape.log"
+    },
+    {
+      "condition": "smoothPLA_PiezoFilm_5x8RuggedTPU_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "smoothPLA_PiezoFilm_5x8RuggedTPU_doublesidedtape.log"
+    },
+    {
+      "condition": "smoothPLA_PiezoFilm_Silicone_5mm_doublesidedtape",
+      "status": "success",
+      "return_code": 0,
+      "log": "smoothPLA_PiezoFilm_Silicone_5mm_doublesidedtape.log"
+    }
+  ]
+}

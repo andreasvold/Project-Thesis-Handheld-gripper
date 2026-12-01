@@ -1,0 +1,163 @@
+{
+  "prepared_csv": "C:\\Project thesis\\Project-Thesis-Handheld-gripper\\Slip jig batch\\tools\\slip_detection\\data\\Detection results\\dry\\4_dry_labeling_rule__50_percent_slip_for_slip_GTwithin\\PiezoFilm\\groovePLA\\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N128_detection_prepared.csv",
+  "model_file": "groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N128_detection_spectral_power_model.joblib",
+  "algorithm": "standardized logistic regression on spectral band power",
+  "max_iter": 1000,
+  "regularization_C": 1.0,
+  "class_weight": null,
+  "random_state": 42,
+  "feature_names": [
+    "value__spectral_power__109_188Hz",
+    "value__spectral_power__188_266Hz",
+    "value__spectral_power__266_344Hz",
+    "value__spectral_power__344_422Hz",
+    "value__spectral_power__422_500Hz",
+    "value__spectral_power__500_578Hz",
+    "value__spectral_power__578_656Hz",
+    "value__spectral_power__656_734Hz",
+    "value__spectral_power__734_812Hz",
+    "value__spectral_power__812_891Hz",
+    "value__spectral_power__891_969Hz"
+  ],
+  "spectral_power_settings": {
+    "enabled": true,
+    "sample_rate_hz": 2000.0,
+    "window_function": "hann",
+    "remove_mean": true,
+    "log_transform": true,
+    "power_floor": 1e-20,
+    "bands": [
+      {
+        "name": "109_188Hz",
+        "low_hz": 109.375,
+        "high_hz": 187.5
+      },
+      {
+        "name": "188_266Hz",
+        "low_hz": 187.5,
+        "high_hz": 265.625
+      },
+      {
+        "name": "266_344Hz",
+        "low_hz": 265.625,
+        "high_hz": 343.75
+      },
+      {
+        "name": "344_422Hz",
+        "low_hz": 343.75,
+        "high_hz": 421.875
+      },
+      {
+        "name": "422_500Hz",
+        "low_hz": 421.875,
+        "high_hz": 500.0
+      },
+      {
+        "name": "500_578Hz",
+        "low_hz": 500.0,
+        "high_hz": 578.125
+      },
+      {
+        "name": "578_656Hz",
+        "low_hz": 578.125,
+        "high_hz": 656.25
+      },
+      {
+        "name": "656_734Hz",
+        "low_hz": 656.25,
+        "high_hz": 734.375
+      },
+      {
+        "name": "734_812Hz",
+        "low_hz": 734.375,
+        "high_hz": 812.5
+      },
+      {
+        "name": "812_891Hz",
+        "low_hz": 812.5,
+        "high_hz": 890.625
+      },
+      {
+        "name": "891_969Hz",
+        "low_hz": 890.625,
+        "high_hz": 968.75
+      }
+    ],
+    "sensor_overrides": {
+      "accel": {
+        "sample_rate_hz": 800.0,
+        "bands": [
+          {
+            "name": "100_131Hz",
+            "low_hz": 100.0,
+            "high_hz": 131.25
+          },
+          {
+            "name": "131_162Hz",
+            "low_hz": 131.25,
+            "high_hz": 162.5
+          },
+          {
+            "name": "162_194Hz",
+            "low_hz": 162.5,
+            "high_hz": 193.75
+          },
+          {
+            "name": "194_225Hz",
+            "low_hz": 193.75,
+            "high_hz": 225.0
+          },
+          {
+            "name": "225_256Hz",
+            "low_hz": 225.0,
+            "high_hz": 256.25
+          },
+          {
+            "name": "256_288Hz",
+            "low_hz": 256.25,
+            "high_hz": 287.5
+          },
+          {
+            "name": "288_319Hz",
+            "low_hz": 287.5,
+            "high_hz": 318.75
+          },
+          {
+            "name": "319_350Hz",
+            "low_hz": 318.75,
+            "high_hz": 350.0
+          },
+          {
+            "name": "350_381Hz",
+            "low_hz": 350.0,
+            "high_hz": 381.25
+          }
+        ]
+      }
+    },
+    "logistic_regression": {
+      "C": 1.0,
+      "max_iter": 1000,
+      "class_weight": null
+    }
+  },
+  "training_window_count": 512,
+  "training_accuracy": 0.650390625,
+  "training_loss_plot": "training_loss_plots\\groovePLA_PiezoFilm_5x8RuggedTPU_doublesidedtape_N128_spectral_power_logistic_regression_training_loss.png",
+  "loss_optimizer_iterations": 12,
+  "loss_optimizer_converged": true,
+  "training_label_counts": {
+    "no_slip": 256,
+    "slip": 256
+  },
+  "training_trials": [
+    2,
+    3,
+    4,
+    5,
+    7,
+    8,
+    9,
+    11
+  ]
+}

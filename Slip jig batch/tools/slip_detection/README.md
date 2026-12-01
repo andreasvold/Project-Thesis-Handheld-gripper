@@ -191,6 +191,28 @@ With the current `ac_rms` setting, a window's time-domain input is:
 
 `[ax__ac_rms, ay__ac_rms, az__ac_rms]`
 
+For each channel, AC-RMS is the RMS of the samples after their window mean is
+removed. Given the window samples \(x_1, ..., x_N\), first calculate the mean
+\(\bar{x}\), then:
+
+\[
+\operatorname{AC-RMS}
+= \sqrt{\frac{1}{N}\sum_{i=1}^{N}(x_i-\bar{x})^2}
+\]
+
+This is therefore equivalent to the population standard deviation of the
+window. It excludes the window's DC mean, unlike regular RMS:
+
+\[
+\operatorname{RMS}
+= \sqrt{\frac{1}{N}\sum_{i=1}^{N}x_i^2}
+\]
+
+The implementation is in `_features_for_row` in
+`scripts/detection/clean_detection_data.py`. The extracted feature values are
+stored in the prepared CSV; only the logistic-regression model pipeline
+standardizes them before fitting and prediction.
+
 The model standardizes each column, then learns a weight for each axis when
 predicting slip. The feature names are created independently in
 `_features_for_row`, and the configured feature type is `ac_rms`. Training
@@ -274,6 +296,26 @@ The dry run verifies that all conditions have the configured number of trials
 and lists the settings without writing output. During a real batch, failed
 conditions are logged and the remaining conditions still run; the process
 returns a nonzero exit code if any condition fails.
+
+Compare detection results across the complete run folders for one environment.
+Choose `dry`, `ice cube`, or `wet` from the prompt, or pass the environment
+directly. The script creates an Excel workbook under that environment's results
+folder, with run comparisons, condition-level data, charts, filters, and metric
+definitions. Pooled scores and per-condition averages/ranges are both included.
+Use `--output-xlsx` to choose another workbook path, or `--output-json` to also
+save the full report as JSON:
+
+```powershell
+.\.venv\Scripts\python.exe tools\slip_detection\summarize_detection_runs.py
+.\.venv\Scripts\python.exe tools\slip_detection\summarize_detection_runs.py --environment "ice cube" --details
+.\.venv\Scripts\python.exe tools\slip_detection\summarize_detection_runs.py --environment wet --output-xlsx "wet-run-comparison.xlsx"
+```
+
+Pooled metrics combine all condition confusion matrices before calculating
+scores. Macro statistics calculate each score per condition first, then report
+the mean, population standard deviation, and range so variation between
+conditions remains visible. Install the workbook dependency with the other
+pipeline packages using `pip install -r tools\slip_detection\requirements.txt`.
 
 Run a single step directly when tuning or rerunning the detector:
 
