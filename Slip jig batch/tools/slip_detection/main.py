@@ -15,7 +15,7 @@ from scripts.detection.train_detection import (
     train_model,
     train_spectral_power_model,
 )
-from scripts.ground_truth.generate_gt_dry import generate as generate_ground_truth
+from scripts.ground_truth.generate_ground_truth import generate as generate_ground_truth
 from scripts.labeling.label_sensor_windows import generate as generate_labeled_windows
 from scripts.labeling.plot_sensor_windows import generate_plots
 
@@ -23,7 +23,7 @@ from scripts.labeling.plot_sensor_windows import generate_plots
 HERE = Path(__file__).resolve().parent
 DEFAULT_CONFIG = HERE / "config.json"
 STAGE_ORDER = (
-    "generate_gt_dry",
+    "generate_ground_truth",
     "label_sensor_windows",
     "plot_sensor_windows",
     "prepare_detection_data",
@@ -31,7 +31,7 @@ STAGE_ORDER = (
     "test_detection",
 )
 STAGE_DESCRIPTIONS = {
-    "generate_gt_dry": "Generate camera ground-truth labels",
+    "generate_ground_truth": "Generate camera ground-truth labels",
     "label_sensor_windows": "Label sensor windows",
     "plot_sensor_windows": "Create sensor-window review plots",
     "prepare_detection_data": "Extract features and exclude unknown training labels",
@@ -71,15 +71,17 @@ def _selected_steps(config: Dict[str, Any]) -> Set[str]:
         raise ValueError("run_steps must be a non-empty list of stage names")
     if any(not isinstance(step, str) for step in steps):
         raise ValueError("every run_steps entry must be a stage name string")
-    unknown_steps = sorted(set(steps) - set(STAGE_ORDER))
+    aliases = {"generate_gt_dry": "generate_ground_truth"}
+    normalized_steps = [aliases.get(step, step) for step in steps]
+    unknown_steps = sorted(set(normalized_steps) - set(STAGE_ORDER))
     if unknown_steps:
         raise ValueError(
             f"unknown run_steps value(s): {', '.join(unknown_steps)}; "
             f"choose from {', '.join(STAGE_ORDER)}"
         )
-    if len(steps) != len(set(steps)):
+    if len(normalized_steps) != len(set(normalized_steps)):
         raise ValueError("run_steps cannot contain duplicate stage names")
-    return set(steps)
+    return set(normalized_steps)
 
 
 def validate_inputs(
@@ -96,7 +98,7 @@ def validate_inputs(
 
     needs_captures = bool(
         selected_steps.intersection(
-            {"generate_gt_dry", "label_sensor_windows"}
+            {"generate_ground_truth", "label_sensor_windows"}
         )
     )
     if needs_captures and not captures_dir.is_dir():
@@ -104,10 +106,10 @@ def validate_inputs(
             f"capture directory required by selected stages: {captures_dir}"
         )
 
-    if "label_sensor_windows" in selected_steps and "generate_gt_dry" not in selected_steps and not gt_csv.is_file():
+    if "label_sensor_windows" in selected_steps and "generate_ground_truth" not in selected_steps and not gt_csv.is_file():
         missing.append(
             f"GT CSV required by label_sensor_windows: {gt_csv} "
-            "(select generate_gt_dry or provide this file)"
+            "(select generate_ground_truth or provide this file)"
         )
 
     labeled_consumers = selected_steps.intersection(
@@ -357,7 +359,7 @@ def run_pipeline(config_path: Path) -> None:
             print(f"Skipping {stage}: not selected")
             continue
         print(f"{stage_number}/{len(STAGE_ORDER)}: {STAGE_DESCRIPTIONS[stage]}")
-        if stage == "generate_gt_dry":
+        if stage == "generate_ground_truth":
             generate_ground_truth(
                 captures_dir,
                 gt_dir,

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "ground_truth"))
-from generate_gt_dry import (
+from generate_ground_truth import (
     Frame,
     compute_noise_threshold,
     generate,

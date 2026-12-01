@@ -14,10 +14,10 @@ import numpy as np
 
 # ---------------- settings ----------------
 CONFIG_PATH = Path(__file__).with_name("config.json")
-SENSOR = "accel"       # Use None to edit the shared piezo/default settings.
+SENSOR = None      # Use None to edit the shared piezo/default settings.
 WINDOW_SIZE = 64        # samples per window
-LOW_HZ = 0              # lowest band edge
-HIGH_HZ = 400           # highest band edge (max = sample_rate / 2)
+LOW_HZ = 100              # lowest band edge
+HIGH_HZ = 1000           # highest band edge (max = sample_rate / 2)
 BINS_PER_BAND = 4       # FFT bins covered by each band (1 = narrowest possible)
 # ------------------------------------------
 

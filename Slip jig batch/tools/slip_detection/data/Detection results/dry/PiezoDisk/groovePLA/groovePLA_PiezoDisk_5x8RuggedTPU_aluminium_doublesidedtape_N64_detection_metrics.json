@@ -208,61 +208,110 @@
   "spectral_power_model": {
     "algorithm": "standardized logistic regression on spectral band power",
     "feature_names": [
-      "value__spectral_power__125_281Hz",
-      "value__spectral_power__281_438Hz",
-      "value__spectral_power__438_594Hz",
-      "value__spectral_power__594_750Hz",
-      "value__spectral_power__750_906Hz"
+      "value__spectral_power__125_250Hz",
+      "value__spectral_power__250_375Hz",
+      "value__spectral_power__375_500Hz",
+      "value__spectral_power__500_625Hz",
+      "value__spectral_power__625_750Hz",
+      "value__spectral_power__750_875Hz",
+      "value__spectral_power__875_1000Hz"
     ],
     "window_function": "hann",
     "sample_rate_hz": 2000.0,
     "bands": [
       {
-        "name": "125_281Hz",
+        "name": "125_250Hz",
         "low_hz": 125.0,
-        "high_hz": 281.25
+        "high_hz": 250.0
       },
       {
-        "name": "281_438Hz",
-        "low_hz": 281.25,
-        "high_hz": 437.5
+        "name": "250_375Hz",
+        "low_hz": 250.0,
+        "high_hz": 375.0
       },
       {
-        "name": "438_594Hz",
-        "low_hz": 437.5,
-        "high_hz": 593.75
+        "name": "375_500Hz",
+        "low_hz": 375.0,
+        "high_hz": 500.0
       },
       {
-        "name": "594_750Hz",
-        "low_hz": 593.75,
+        "name": "500_625Hz",
+        "low_hz": 500.0,
+        "high_hz": 625.0
+      },
+      {
+        "name": "625_750Hz",
+        "low_hz": 625.0,
         "high_hz": 750.0
       },
       {
-        "name": "750_906Hz",
+        "name": "750_875Hz",
         "low_hz": 750.0,
-        "high_hz": 906.25
+        "high_hz": 875.0
+      },
+      {
+        "name": "875_1000Hz",
+        "low_hz": 875.0,
+        "high_hz": 1000.0
       }
     ],
+    "sensor_overrides": {
+      "accel": {
+        "sample_rate_hz": 800.0,
+        "bands": [
+          {
+            "name": "100_150Hz",
+            "low_hz": 100.0,
+            "high_hz": 150.0
+          },
+          {
+            "name": "150_200Hz",
+            "low_hz": 150.0,
+            "high_hz": 200.0
+          },
+          {
+            "name": "200_250Hz",
+            "low_hz": 200.0,
+            "high_hz": 250.0
+          },
+          {
+            "name": "250_300Hz",
+            "low_hz": 250.0,
+            "high_hz": 300.0
+          },
+          {
+            "name": "300_350Hz",
+            "low_hz": 300.0,
+            "high_hz": 350.0
+          },
+          {
+            "name": "350_400Hz",
+            "low_hz": 350.0,
+            "high_hz": 400.0
+          }
+        ]
+      }
+    },
     "metrics": {
-      "accuracy": 0.7936507936507936,
-      "balanced_accuracy": 0.7952434039390561,
-      "precision_slip": 0.8294930875576036,
-      "recall_slip": 0.7692307692307693,
-      "f1_slip": 0.7982261640798226,
+      "accuracy": 0.7891156462585034,
+      "balanced_accuracy": 0.7923634336677815,
+      "precision_slip": 0.8439024390243902,
+      "recall_slip": 0.7393162393162394,
+      "f1_slip": 0.7881548974943052,
       "confusion_matrix_true_rows_0_1_pred_columns_0_1": [
         [
-          170,
-          37
+          175,
+          32
         ],
         [
-          54,
-          180
+          61,
+          173
         ]
       ]
     },
     "training_label_count": 1270,
     "test_label_count": 441,
     "ambiguous_rows_excluded_from_fit_and_metrics": true,
-    "training_accuracy": 0.7732283464566929
+    "training_accuracy": 0.784251968503937
   }
 }

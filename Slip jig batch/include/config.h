@@ -19,8 +19,8 @@ constexpr uint32_t PROGRESS_PERIOD_MS = 1000;
 //  SENSOR SELECTION
 //  false = the sensor is not created: no bus traffic, no RAM reserved.
 // =====================================================================
-constexpr bool ENABLE_ACCEL = false;
-constexpr bool ENABLE_PIEZO = true;
+constexpr bool ENABLE_ACCEL = true;
+constexpr bool ENABLE_PIEZO = false;
 constexpr bool ENABLE_PIEZODISK = false;
 constexpr bool ENABLE_CAPACITANCE = false;
 constexpr bool ENABLE_ARUCO = true;

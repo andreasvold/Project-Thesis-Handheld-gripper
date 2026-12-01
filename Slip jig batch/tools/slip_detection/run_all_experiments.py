@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from main import DEFAULT_CONFIG, STAGE_ORDER, _path, load_config
-from scripts.ground_truth.generate_gt_dry import discover_datasets
+from scripts.ground_truth.generate_ground_truth import discover_datasets
 
 
 HERE = Path(__file__).resolve().parent

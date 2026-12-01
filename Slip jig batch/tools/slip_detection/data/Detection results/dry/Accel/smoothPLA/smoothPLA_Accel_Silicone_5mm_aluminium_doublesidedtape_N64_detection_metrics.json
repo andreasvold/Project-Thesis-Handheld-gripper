@@ -160,65 +160,115 @@
   "spectral_power_model": {
     "algorithm": "standardized logistic regression on spectral band power",
     "feature_names": [
-      "ax__spectral_power__125_281Hz",
-      "ax__spectral_power__281_438Hz",
-      "ax__spectral_power__438_594Hz",
-      "ax__spectral_power__594_750Hz",
-      "ax__spectral_power__750_906Hz",
-      "ay__spectral_power__125_281Hz",
-      "ay__spectral_power__281_438Hz",
-      "ay__spectral_power__438_594Hz",
-      "ay__spectral_power__594_750Hz",
-      "ay__spectral_power__750_906Hz",
-      "az__spectral_power__125_281Hz",
-      "az__spectral_power__281_438Hz",
-      "az__spectral_power__438_594Hz",
-      "az__spectral_power__594_750Hz",
-      "az__spectral_power__750_906Hz"
+      "ax__spectral_power__100_150Hz",
+      "ax__spectral_power__150_200Hz",
+      "ax__spectral_power__200_250Hz",
+      "ax__spectral_power__250_300Hz",
+      "ax__spectral_power__300_350Hz",
+      "ax__spectral_power__350_400Hz",
+      "ay__spectral_power__100_150Hz",
+      "ay__spectral_power__150_200Hz",
+      "ay__spectral_power__200_250Hz",
+      "ay__spectral_power__250_300Hz",
+      "ay__spectral_power__300_350Hz",
+      "ay__spectral_power__350_400Hz",
+      "az__spectral_power__100_150Hz",
+      "az__spectral_power__150_200Hz",
+      "az__spectral_power__200_250Hz",
+      "az__spectral_power__250_300Hz",
+      "az__spectral_power__300_350Hz",
+      "az__spectral_power__350_400Hz"
     ],
     "window_function": "hann",
     "sample_rate_hz": 2000.0,
     "bands": [
       {
-        "name": "125_281Hz",
+        "name": "125_250Hz",
         "low_hz": 125.0,
-        "high_hz": 281.25
+        "high_hz": 250.0
       },
       {
-        "name": "281_438Hz",
-        "low_hz": 281.25,
-        "high_hz": 437.5
+        "name": "250_375Hz",
+        "low_hz": 250.0,
+        "high_hz": 375.0
       },
       {
-        "name": "438_594Hz",
-        "low_hz": 437.5,
-        "high_hz": 593.75
+        "name": "375_500Hz",
+        "low_hz": 375.0,
+        "high_hz": 500.0
       },
       {
-        "name": "594_750Hz",
-        "low_hz": 593.75,
+        "name": "500_625Hz",
+        "low_hz": 500.0,
+        "high_hz": 625.0
+      },
+      {
+        "name": "625_750Hz",
+        "low_hz": 625.0,
         "high_hz": 750.0
       },
       {
-        "name": "750_906Hz",
+        "name": "750_875Hz",
         "low_hz": 750.0,
-        "high_hz": 906.25
+        "high_hz": 875.0
+      },
+      {
+        "name": "875_1000Hz",
+        "low_hz": 875.0,
+        "high_hz": 1000.0
       }
     ],
+    "sensor_overrides": {
+      "accel": {
+        "sample_rate_hz": 800.0,
+        "bands": [
+          {
+            "name": "100_150Hz",
+            "low_hz": 100.0,
+            "high_hz": 150.0
+          },
+          {
+            "name": "150_200Hz",
+            "low_hz": 150.0,
+            "high_hz": 200.0
+          },
+          {
+            "name": "200_250Hz",
+            "low_hz": 200.0,
+            "high_hz": 250.0
+          },
+          {
+            "name": "250_300Hz",
+            "low_hz": 250.0,
+            "high_hz": 300.0
+          },
+          {
+            "name": "300_350Hz",
+            "low_hz": 300.0,
+            "high_hz": 350.0
+          },
+          {
+            "name": "350_400Hz",
+            "low_hz": 350.0,
+            "high_hz": 400.0
+          }
+        ]
+      }
+    },
     "metrics": {
-      "accuracy": 0.6363636363636364,
-      "balanced_accuracy": 0.6000362450163103,
-      "precision_slip": 0.8923076923076924,
-      "recall_slip": 0.651685393258427,
-      "f1_slip": 0.7532467532467533,
+      "accuracy": 0.5358851674641149,
+      "balanced_accuracy": 0.5543675244653861,
+      "precision_slip": 0.8785046728971962,
+      "recall_slip": 0.5280898876404494,
+      "f1_slip": 0.6596491228070176,
       "confusion_matrix_true_rows_0_1_pred_columns_0_1": [
         [
-          17,
-          14
+          18,
+          13
         ],
         [
-          62,
-          116
+          84,
+          94
         ]
       ]
     },

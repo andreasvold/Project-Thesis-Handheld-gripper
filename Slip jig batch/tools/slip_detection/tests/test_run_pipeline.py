@@ -148,7 +148,7 @@ class RunPipelineTests(unittest.TestCase):
             (root / "captures").mkdir()
             config = {
                 "run_steps": [
-                    "generate_gt_dry",
+                    "generate_ground_truth",
                     "label_sensor_windows",
                     "plot_sensor_windows",
                     "prepare_detection_data",
@@ -205,7 +205,7 @@ class RunPipelineTests(unittest.TestCase):
             stage_calls = []
 
             def fake_generate_gt(*args):
-                stage_calls.append("generate_gt_dry")
+                stage_calls.append("generate_ground_truth")
                 output_dir = args[1]
                 output_dir.mkdir(parents=True, exist_ok=True)
                 (output_dir / "condition.csv").write_text("", encoding="utf-8")
@@ -259,7 +259,7 @@ class RunPipelineTests(unittest.TestCase):
             self.assertEqual(
                 stage_calls,
                 [
-                    "generate_gt_dry",
+                    "generate_ground_truth",
                     "label_sensor_windows",
                     "plot_sensor_windows",
                     "prepare_detection_data",

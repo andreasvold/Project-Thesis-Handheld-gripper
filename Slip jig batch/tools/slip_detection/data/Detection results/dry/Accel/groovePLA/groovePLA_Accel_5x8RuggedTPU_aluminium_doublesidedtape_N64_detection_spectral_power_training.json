@@ -7,21 +7,24 @@
   "class_weight": null,
   "random_state": 42,
   "feature_names": [
-    "ax__spectral_power__125_281Hz",
-    "ax__spectral_power__281_438Hz",
-    "ax__spectral_power__438_594Hz",
-    "ax__spectral_power__594_750Hz",
-    "ax__spectral_power__750_906Hz",
-    "ay__spectral_power__125_281Hz",
-    "ay__spectral_power__281_438Hz",
-    "ay__spectral_power__438_594Hz",
-    "ay__spectral_power__594_750Hz",
-    "ay__spectral_power__750_906Hz",
-    "az__spectral_power__125_281Hz",
-    "az__spectral_power__281_438Hz",
-    "az__spectral_power__438_594Hz",
-    "az__spectral_power__594_750Hz",
-    "az__spectral_power__750_906Hz"
+    "ax__spectral_power__100_150Hz",
+    "ax__spectral_power__150_200Hz",
+    "ax__spectral_power__200_250Hz",
+    "ax__spectral_power__250_300Hz",
+    "ax__spectral_power__300_350Hz",
+    "ax__spectral_power__350_400Hz",
+    "ay__spectral_power__100_150Hz",
+    "ay__spectral_power__150_200Hz",
+    "ay__spectral_power__200_250Hz",
+    "ay__spectral_power__250_300Hz",
+    "ay__spectral_power__300_350Hz",
+    "ay__spectral_power__350_400Hz",
+    "az__spectral_power__100_150Hz",
+    "az__spectral_power__150_200Hz",
+    "az__spectral_power__200_250Hz",
+    "az__spectral_power__250_300Hz",
+    "az__spectral_power__300_350Hz",
+    "az__spectral_power__350_400Hz"
   ],
   "spectral_power_settings": {
     "enabled": true,
@@ -32,31 +35,78 @@
     "power_floor": 1e-20,
     "bands": [
       {
-        "name": "125_281Hz",
+        "name": "125_250Hz",
         "low_hz": 125.0,
-        "high_hz": 281.25
+        "high_hz": 250.0
       },
       {
-        "name": "281_438Hz",
-        "low_hz": 281.25,
-        "high_hz": 437.5
+        "name": "250_375Hz",
+        "low_hz": 250.0,
+        "high_hz": 375.0
       },
       {
-        "name": "438_594Hz",
-        "low_hz": 437.5,
-        "high_hz": 593.75
+        "name": "375_500Hz",
+        "low_hz": 375.0,
+        "high_hz": 500.0
       },
       {
-        "name": "594_750Hz",
-        "low_hz": 593.75,
+        "name": "500_625Hz",
+        "low_hz": 500.0,
+        "high_hz": 625.0
+      },
+      {
+        "name": "625_750Hz",
+        "low_hz": 625.0,
         "high_hz": 750.0
       },
       {
-        "name": "750_906Hz",
+        "name": "750_875Hz",
         "low_hz": 750.0,
-        "high_hz": 906.25
+        "high_hz": 875.0
+      },
+      {
+        "name": "875_1000Hz",
+        "low_hz": 875.0,
+        "high_hz": 1000.0
       }
     ],
+    "sensor_overrides": {
+      "accel": {
+        "sample_rate_hz": 800.0,
+        "bands": [
+          {
+            "name": "100_150Hz",
+            "low_hz": 100.0,
+            "high_hz": 150.0
+          },
+          {
+            "name": "150_200Hz",
+            "low_hz": 150.0,
+            "high_hz": 200.0
+          },
+          {
+            "name": "200_250Hz",
+            "low_hz": 200.0,
+            "high_hz": 250.0
+          },
+          {
+            "name": "250_300Hz",
+            "low_hz": 250.0,
+            "high_hz": 300.0
+          },
+          {
+            "name": "300_350Hz",
+            "low_hz": 300.0,
+            "high_hz": 350.0
+          },
+          {
+            "name": "350_400Hz",
+            "low_hz": 350.0,
+            "high_hz": 400.0
+          }
+        ]
+      }
+    },
     "logistic_regression": {
       "C": 1.0,
       "max_iter": 1000,
@@ -64,9 +114,9 @@
     }
   },
   "training_window_count": 806,
-  "training_accuracy": 0.8498759305210918,
+  "training_accuracy": 0.7878411910669976,
   "training_loss_plot": "training_loss_plots\\groovePLA_Accel_5x8RuggedTPU_aluminium_doublesidedtape_N64_spectral_power_logistic_regression_training_loss.png",
-  "loss_optimizer_iterations": 17,
+  "loss_optimizer_iterations": 24,
   "loss_optimizer_converged": true,
   "training_label_counts": {
     "no_slip": 403,

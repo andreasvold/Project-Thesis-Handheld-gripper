@@ -43,7 +43,7 @@ class RunAllExperimentsTests(unittest.TestCase):
             self.assertEqual(
                 experiment["run_steps"],
                 [
-                    "generate_gt_dry",
+                    "generate_ground_truth",
                     "label_sensor_windows",
                     "plot_sensor_windows",
                     "prepare_detection_data",
